@@ -11,6 +11,11 @@ test('Korean: every screen and menu shown has its translation', async ({ page })
   await expect(page.locator('html')).toHaveAttribute('lang', 'ko');
   await expect(page.getByRole('button', { name: '새 파일' }).first()).toBeVisible();
 
+  // how to have an AI make a diagram
+  await page.getByRole('button', { name: 'AI로 다이어그램' }).click();
+  await expect(page.getByRole('dialog', { name: 'AI로 다이어그램 만들기' })).toBeVisible();
+  await page.keyboard.press('Escape');
+
   // the sample in design mode: panels, tabs and menus
   await page.getByRole('button', { name: '샘플 파일' }).first().click();
   await expect(page.locator('canvas')).toBeVisible();

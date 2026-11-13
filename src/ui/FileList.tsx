@@ -1,6 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { sampleFile } from './sampleFile.ts';
-import { ArchiveRestore, Download, FilePlus2, MoreHorizontal, Upload, X } from 'lucide-react';
+import { ArchiveRestore, Download, FilePlus2, MessagesSquare, MoreHorizontal, Upload, X } from 'lucide-react';
 import type { FileMeta } from '../../shared/schema.ts';
 import { ApiError, api, BROWSER_STORAGE, STORAGE_DOWN } from '../api.ts';
 import { navigate } from './App.tsx';
@@ -18,6 +18,7 @@ import { forgetHistory } from './undoStore.ts';
 import { feedbackUrl, markNewsSeen, unseenNews } from './whatsNew.ts';
 
 // exporting draws every page, so it brings the canvas engine: loaded when first used
+const AiDiagramDialog = lazy(() => import('./AiDiagramDialog.tsx').then((m) => ({ default: m.AiDiagramDialog })));
 const ExportFileDialog = lazy(() => import('./ExportFileDialog.tsx').then((m) => ({ default: m.ExportFileDialog })));
 
 const MAX_IMPORT_BYTES = 150 * 1024 * 1024;
@@ -36,6 +37,7 @@ export function FileList({ theme, setTheme }: { theme: Theme; setTheme: (t: Them
   const [renaming, setRenaming] = useState<string | null>(null);
   const [exporting, setExporting] = useState<FileMeta | null>(null);
   const importRef = useRef<HTMLInputElement>(null);
+  const [aiOpen, setAiOpen] = useState(false);
   const restoreRef = useRef<HTMLInputElement>(null);
   const [backupMenu, setBackupMenu] = useState<{ x: number; y: number } | null>(null);
   const [folder, setFolder] = useState<Awaited<ReturnType<typeof backupFolder>>>(null);
@@ -295,6 +297,9 @@ export function FileList({ theme, setTheme }: { theme: Theme; setTheme: (t: Them
           <button type="button" className="btn ghost" onClick={openSample}>
             {t('Sample file')}
           </button>
+          <button type="button" className="btn secondary" aria-label={t('Diagram with AI')} aria-haspopup="dialog" onClick={() => setAiOpen(true)}>
+            <MessagesSquare size={14} strokeWidth={1.75} /> <span className="btn-label">{t('Diagram with AI')}</span>
+          </button>
           <button type="button" className="btn secondary" aria-label={t('Import file')} onClick={() => importRef.current?.click()}>
             <Upload size={14} strokeWidth={1.75} /> <span className="btn-label">{t('Import file')}</span>
           </button>
@@ -500,6 +505,11 @@ export function FileList({ theme, setTheme }: { theme: Theme; setTheme: (t: Them
       </main>
       {menu && <Menu label={t('File actions')} x={menu.x} y={menu.y} items={menuItems(menu.file)} onClose={() => setMenu(null)} />}
       {backupMenu && <Menu label={t('Backup')} x={backupMenu.x} y={backupMenu.y} items={backupItems} onClose={() => setBackupMenu(null)} />}
+      {aiOpen && (
+        <Suspense fallback={null}>
+          <AiDiagramDialog onClose={() => setAiOpen(false)} />
+        </Suspense>
+      )}
       {exporting && (
         <Suspense fallback={null}>
           <ExportFileDialog fileId={exporting.id} fileName={exporting.name} onClose={() => setExporting(null)} />

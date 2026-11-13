@@ -4,6 +4,27 @@ export const files: Record<string, string> = {
   'Files · localframe': '파일 · localframe',
   Files: '파일',
   'Sample file': '샘플 파일',
+  'Diagram with AI': 'AI로 다이어그램',
+
+  // ------------------------------------------------------------------ diagrams with AI
+  'Make a diagram with AI': 'AI로 다이어그램 만들기',
+  'Tell an AI what the diagram should show. It writes a short description, and localframe lays it out and draws it.':
+    'AI에게 다이어그램에 담을 내용을 말하세요. AI가 짧은 설명을 쓰면 localframe이 배치하고 그려요.',
+  'In any AI chat': 'AI 채팅에서',
+  'Add what the diagram is about, then send this to ChatGPT, Claude or another AI that can read web pages. It answers with a link that opens the diagram here.':
+    '다이어그램 내용을 덧붙여 ChatGPT, Claude 등 웹페이지를 읽을 수 있는 AI에게 보내세요. 여기서 다이어그램을 여는 링크로 답해 줘요.',
+  'Read {url} and follow it. Draw the following as a localframe diagram and give me the link that opens it:\n\n':
+    '{url} 문서를 읽고 그대로 따라 줘. 아래 내용을 localframe 다이어그램으로 만들고, 그 다이어그램을 여는 링크를 줘:\n\n',
+  'Message for the AI': 'AI에게 보낼 메시지',
+  'Copy message': '메시지 복사',
+  'Paste it in the AI chat.': 'AI 채팅에 붙여 넣으세요.',
+  'In Claude Desktop': 'Claude 데스크톱 앱에서',
+  'With the localframe extension, Claude also sees the picture and fixes what reads badly before handing it over. It runs on your computer.':
+    'localframe 확장 프로그램을 설치하면 Claude가 그림을 직접 보고, 읽기 어려운 곳을 고친 다음 건네줘요. 내 컴퓨터에서 실행돼요.',
+  'Download the extension': '확장 프로그램 받기',
+  'Open the file, or drop it on Settings → Extensions.': '받은 파일을 열거나 설정 → 확장 프로그램에 끌어다 놓으세요.',
+  'Got a diagram description already? Paste it on the file list (Ctrl+V) or import the .json file.':
+    '이미 다이어그램 설명이 있나요? 파일 목록에 붙여 넣거나(Ctrl+V) .json 파일을 가져오세요.',
   'Import file': '파일 가져오기',
   'New file': '새 파일',
   Backup: '백업',

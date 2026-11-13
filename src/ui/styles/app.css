@@ -1234,6 +1234,65 @@ button:disabled {
   gap: var(--space-4);
 }
 
+.ai-dialog {
+  width: min(560px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+}
+
+.ai-lead,
+.ai-way p {
+  margin: var(--space-2) 0 0;
+  color: var(--color-text-muted);
+}
+
+.ai-way {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--color-border);
+}
+
+.ai-way h3 {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.ai-way p {
+  margin: 0;
+}
+
+.ai-prompt {
+  width: 100%;
+  box-sizing: border-box;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border-input, var(--color-border));
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.ai-prompt:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+.ai-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.ai-row .btn {
+  text-decoration: none;
+}
+
 .dialog-actions {
   display: flex;
   justify-content: flex-end;
