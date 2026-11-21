@@ -38,7 +38,7 @@ export function lintDiagram(b: Built): { issues: Issue[]; size: { width: number;
     issues.push({
       level: 'warn',
       code: 'tiny-text',
-      message: `The diagram is ${size.width}px wide, so at ${VIEW_WIDTH}px its ${smallest}px text shows at ${(smallest * scale).toFixed(1)}px. Split it into two diagrams, shorten the longest labels, or use direction "down" for a long chain.`,
+      message: `The diagram is ${size.width}px wide, so at ${VIEW_WIDTH}px its ${smallest}px text shows at ${(smallest * scale).toFixed(1)}px. Split it into two diagrams (an overview and a detail), or shorten the longest labels. If it is one long chain of steps, direction "down" also helps; a wide system of many boxes side by side doesn't get better going down.`,
     });
   }
 
