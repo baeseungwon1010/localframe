@@ -66,7 +66,12 @@ let measureCtx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | n
  * Roughly how wide text is, in ems, without a canvas: Hangul, kana and CJK are a full em, capitals
  * wider than lowercase, spaces and punctuation narrow. Close enough to size boxes with some room.
  */
-function estimateWidth(text: string): number {
+export function estimateWidth(text: string, font: string): number {
+  const size = Number(/(\d+(?:\.\d+)?)px/.exec(font)?.[1] ?? 16);
+  return estimateEms(text) * size;
+}
+
+function estimateEms(text: string): number {
   let w = 0;
   for (const ch of text) {
     const c = ch.codePointAt(0)!;
@@ -80,6 +85,17 @@ function estimateWidth(text: string): number {
   return w;
 }
 
+let fallbackMeasure: Measure | null = null;
+
+/**
+ * How to measure where there's no canvas (scripts): by default an estimate; a script that can
+ * measure with the real fonts some other way (a browser) sets this, and clears it with null.
+ */
+export function setFallbackMeasure(measure: Measure | null) {
+  fallbackMeasure = measure;
+  forgetTextLayouts();
+}
+
 export const canvasMeasure: Measure = (text, font) => {
   if (!measureCtx) {
     if (typeof OffscreenCanvas !== 'undefined') measureCtx = new OffscreenCanvas(1, 1).getContext('2d');
@@ -87,8 +103,8 @@ export const canvasMeasure: Measure = (text, font) => {
   }
   if (!measureCtx) {
     // No canvas (tests, scripts, server): an estimate from the font size, by kind of character
-    const size = Number(/(\d+(?:\.\d+)?)px/.exec(font)?.[1] ?? 16);
-    return estimateWidth(text) * size;
+    if (fallbackMeasure) return fallbackMeasure(text, font);
+    return estimateWidth(text, font);
   }
   measureCtx.font = font;
   return measureCtx.measureText(text).width;
