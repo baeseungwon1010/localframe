@@ -9,7 +9,6 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { ExportedFileSchema, validateTree } from '../shared/schema.ts';
-import { buildDiagram } from '../src/diagram/build.ts';
 import { lintDiagram } from '../src/diagram/lint.ts';
 import { Renderer, diagramSvg, findFonts } from './diagramRender.ts';
 
@@ -34,7 +33,7 @@ for (const path of specs) {
   mkdirSync(dir, { recursive: true });
   let built;
   try {
-    built = buildDiagram(JSON.parse(readFileSync(path, 'utf8')));
+    built = await renderer.build(JSON.parse(readFileSync(path, 'utf8')));
   } catch (e) {
     console.log(`✗ ${path}\n${String(e instanceof Error ? e.message : e).replace(/^/gm, '  ')}`);
     failed = true;

@@ -7,9 +7,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { Browser } from 'playwright-core';
-import type { Built } from '../src/diagram/build.ts';
+import { type Built, buildDiagram } from '../src/diagram/build.ts';
 import { VIEW_WIDTH } from '../src/diagram/lint.ts';
 import { svgMarkup } from '../src/engine/export.ts';
+import { estimateWidth, setFallbackMeasure } from '../src/engine/text.ts';
 
 const FACES = ['inter/400', 'inter/500', 'inter/600', 'inter/700', 'noto-sans-kr/400', 'noto-sans-kr/500', 'noto-sans-kr/600', 'noto-sans-kr/700'];
 
@@ -66,6 +67,68 @@ export class Renderer {
     } finally {
       await page.close();
       rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  /** How wide each text is in its font (a CSS font string), measured by the browser with the real faces. */
+  async measure(texts: { text: string; font: string }[]): Promise<number[]> {
+    const browser = await this.launch();
+    const dir = mkdtempSync(join(tmpdir(), 'localframe-'));
+    const html = join(dir, 'measure.html');
+    writeFileSync(html, `<!doctype html><meta charset="utf-8">${this.fonts}`);
+    const page = await browser.newPage();
+    try {
+      await page.goto(pathToFileURL(html).href);
+      return await page.evaluate(async (texts) => {
+        const fonts = [...new Set(texts.map((t) => t.font))];
+        await Promise.all(fonts.map((f) => document.fonts.load(f, texts.filter((t) => t.font === f).map((t) => t.text).join('').slice(0, 2000) || 'A').catch(() => null)));
+        const ctx = document.createElement('canvas').getContext('2d')!;
+        return texts.map(({ text, font }) => {
+          ctx.font = font;
+          return ctx.measureText(text).width;
+        });
+      }, texts);
+    } finally {
+      await page.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  /**
+   * Builds a spec with its words measured in the real fonts, so boxes fit them and they sit in
+   * the middle in the picture. Measures what a first build asks for, then builds again (twice
+   * more at most, for wrapped lines that only the measured widths bring up). Without a browser,
+   * it builds with the estimate. The widths stay in use after, for drawing and linting it.
+   */
+  async build(spec: unknown): Promise<Built> {
+    const known = new Map<string, number>();
+    const key = (text: string, font: string) => `${font}\u0000${text}`;
+    try {
+      for (let pass = 0; pass < 3; pass++) {
+        const missing = new Map<string, { text: string; font: string }>();
+        setFallbackMeasure((text, font) => {
+          const k = key(text, font);
+          const w = known.get(k);
+          if (w !== undefined) return w;
+          missing.set(k, { text, font });
+          return estimateWidth(text, font);
+        });
+        const built = buildDiagram(spec);
+        if (!missing.size) return built;
+        if (pass === 2) return built;
+        const asks = [...missing.values()];
+        let widths: number[];
+        try {
+          widths = await this.measure(asks);
+        } catch {
+          return built; // no browser: the estimate will do
+        }
+        asks.forEach((a, i) => known.set(key(a.text, a.font), widths[i]));
+      }
+      return buildDiagram(spec);
+    } finally {
+      // the picture and the lint that follow measure the same way the layout did
+      setFallbackMeasure((text, font) => known.get(key(text, font)) ?? estimateWidth(text, font));
     }
   }
 

@@ -16,7 +16,7 @@ import { createInterface } from 'node:readline';
 import { deflateRawSync } from 'node:zlib';
 import { z } from 'zod';
 import { ExportedFileSchema, validateTree } from '../shared/schema.ts';
-import { type Built, buildDiagram } from '../src/diagram/build.ts';
+import type { Built } from '../src/diagram/build.ts';
 import { type Issue, lintDiagram } from '../src/diagram/lint.ts';
 import { DiagramSpecSchema } from '../src/diagram/spec.ts';
 import { Renderer, diagramSvg, findFonts } from './diagramRender.ts';
@@ -84,8 +84,8 @@ type ToolResult = { content: Content[]; structuredContent?: Record<string, unkno
 /** Some clients send the spec as a JSON string. */
 const specArg = (args: Record<string, unknown>) => (typeof args.spec === 'string' ? JSON.parse(args.spec) : args.spec);
 
-function build(spec: unknown): Built {
-  const built = buildDiagram(spec);
+async function build(spec: unknown): Promise<Built> {
+  const built = await renderer.build(spec);
   const checked = ExportedFileSchema.safeParse(built.file);
   const problem = checked.success ? validateTree(checked.data.nodes, checked.data.pages) : checked.error.issues[0].message;
   if (problem) throw new Error(`The built file doesn't import (${problem}). This is a bug in localframe's diagram builder, not in the spec.`);
@@ -119,7 +119,7 @@ const handlers: Record<string, (args: Record<string, unknown>) => Promise<ToolRe
 
   async diagram_render(args) {
     const spec = specArg(args);
-    const built = build(spec);
+    const built = await build(spec);
     const lint = lintDiagram(built);
     const zoom = Renderer.viewZoom(lint.size.width);
     const pic = await picture(built, zoom);
@@ -145,7 +145,7 @@ const handlers: Record<string, (args: Record<string, unknown>) => Promise<ToolRe
 
   async diagram_save(args) {
     const spec = specArg(args);
-    const built = build(spec);
+    const built = await build(spec);
     let path = typeof args.path === 'string' && args.path.trim() ? args.path.trim() : join(homedir(), 'localframe', slug(built.file.name));
     if (path.startsWith('~/')) path = join(homedir(), path.slice(2));
     if (!isAbsolute(path)) path = resolve(path);
