@@ -62,6 +62,16 @@ export function lintDiagram(b: Built): { issues: Issue[]; size: { width: number;
     }
   }
 
+  // a box drawn inside a group it isn't in reads as part of that group
+  const groupOfBox = new Map(d.nodes.map((n) => [b.ids.nodes.get(n.id)!, n.group]));
+  for (const [g, frame] of frames) {
+    for (const other of boxes) {
+      if (groupOfBox.get(other.id) !== g && overlap(frame, other, 0)) {
+        issues.push({ level: 'warn', code: 'box-in-group', message: `"${specOf.get(other.id)}" is drawn inside group "${g}" but isn't in it. Put it in the group, or list it apart from the group's nodes.`, at: specOf.get(other.id) });
+      }
+    }
+  }
+
   // words that don't fit, and boxes that say too much
   for (const n of d.nodes) {
     const node = box(b.ids.nodes.get(n.id)!);
@@ -84,6 +94,17 @@ export function lintDiagram(b: Built): { issues: Issue[]; size: { width: number;
       }
     }
   });
+  // two edges drawn along the same path: the one on top hides the other
+  for (let i = 0; i < paths.length; i++) {
+    for (let j = i + 1; j < paths.length; j++) {
+      const p = paths[i];
+      const q = paths[j];
+      const same = (a: typeof p, b: typeof p) => a.length === b.length && a.every((pt, k) => Math.abs(pt.x - b[k].x) < 2 && Math.abs(pt.y - b[k].y) < 2);
+      if (!same(p, q) && !same(p, [...q].reverse())) continue;
+      const [e, f] = [d.edges[i], d.edges[j]];
+      issues.push({ level: 'warn', code: 'same-path', message: `The edges ${e.from} → ${e.to} and ${f.from} → ${f.to} are drawn on the same path, so one hides the other. Make them one edge: "${e.from} <-> ${e.to}: ${e.label ?? 'there'} / ${f.label ?? 'back'}".`, at: e.from });
+    }
+  }
   let crossings = 0;
   const endsOf = b.ids.edges.map((id) => [box(id).startBind?.nodeId, box(id).endBind?.nodeId]);
   for (let i = 0; i < paths.length; i++) {
