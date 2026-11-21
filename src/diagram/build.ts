@@ -184,6 +184,16 @@ export function buildDiagram(input: unknown): Built {
   const rows = orderLayers(d, layer);
   const groupOf = new Map(d.nodes.map((n) => [n.id, n.group]));
 
+  // going down, boxes share one width (ellipses and diamonds keep their own), so the column of
+  // steps reads as one and the edges between them run straight
+  if (!across) {
+    const even = d.nodes.filter((n) => n.shape !== 'ellipse' && n.shape !== 'diamond').map((n) => n.id);
+    const width = Math.max(0, ...even.map((id) => made.get(id)!.width));
+    // an even number, so every box's middle falls on a whole pixel
+    const w = Math.ceil(width / 2) * 2;
+    for (const id of even) made.set(id, resized(made.get(id)!, w, made.get(id)!.height));
+  }
+
   // boxes in one layer share their size along the flow, so the layers line up
   for (const row of rows) {
     const along = Math.max(...row.map((id) => (across ? made.get(id)!.width : made.get(id)!.height)));
@@ -200,7 +210,7 @@ export function buildDiagram(input: unknown): Built {
     const crossing = d.edges.filter((e) => Math.min(layer.get(e.from)!, layer.get(e.to)!) === r && Math.abs(layer.get(e.from)! - layer.get(e.to)!) === 1);
     // words on a fan of edges sit on the last half of the gap (after the shared trunk), so they need twice the room
     const fanned = (e: Diagram['edges'][number]) => d.edges.filter((o) => o.from === e.from).length > 1 || d.edges.filter((o) => o.to === e.to).length > 1;
-    const words = Math.max(0, ...crossing.map((e) => (across ? edgeLabelWidth(e) : TYPE.edge.size * 1.3) * (fanned(e) ? 2 : 1) + (fanned(e) ? 40 : 0)));
+    const words = Math.max(0, ...crossing.filter((e) => e.label).map((e) => (across ? edgeLabelWidth(e) : TYPE.edge.size * 1.3) * (fanned(e) ? 2 : 1) + (fanned(e) ? 40 : 0)));
     // leaving or entering a group: room for the frames on both sides
     const groupsIn = (row: string[] | undefined) => [...new Set((row ?? []).map((id) => groupOf.get(id) ?? ''))].sort().join('|');
     const frames = groupsIn(rows[r]) !== groupsIn(rows[r + 1]) || groupsIn(rows[r]) !== '' ? GROUP_PAD * 2 + (across ? 0 : GROUP_TITLE) : 0;

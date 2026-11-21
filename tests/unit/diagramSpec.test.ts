@@ -157,3 +157,15 @@ describe('parallel groups', () => {
     expect(lintDiagram(b).issues.map((i) => i.code)).not.toContain('group-overlap');
   });
 });
+
+describe('a diagram going down', () => {
+  it('is one straight column of even boxes, with no room kept for words it has none of', () => {
+    const steps = ['push: Push', { id: 'install', text: 'Checkout & install', note: 'npm ci' }, 'lint: Lint', 'test: Unit tests'];
+    const b = buildDiagram({ direction: 'down', nodes: steps, edges: ['push -> install', 'install -> lint', 'lint -> test'] });
+    const boxes = ['push', 'install', 'lint', 'test'].map((id) => b.doc.get(b.ids.nodes.get(id)!)!);
+    expect(new Set(boxes.map((n) => n.width)).size).toBe(1);
+    expect(new Set(boxes.map((n) => n.x + n.width / 2)).size).toBe(1);
+    const gaps = boxes.slice(1).map((n, i) => n.y - (boxes[i].y + boxes[i].height));
+    expect(Math.max(...gaps) - Math.min(...gaps)).toBeLessThan(1);
+  });
+});
