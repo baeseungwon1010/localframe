@@ -190,3 +190,12 @@ describe('edges in a grouped diagram', () => {
     expect(lintDiagram(b).issues.map((i) => i.code)).not.toContain('edge-through-box');
   });
 });
+
+describe('a decision', () => {
+  it('wraps a long question instead of growing very wide', () => {
+    const b = buildDiagram({ nodes: [{ id: 'q', text: 'Is the deadline for this change this week?', shape: 'diamond' }] });
+    const q = b.doc.get(b.ids.nodes.get('q')!)!;
+    expect(q.width).toBeLessThanOrEqual(340);
+    expect(lintDiagram(b).issues.filter((i) => i.level === 'error')).toEqual([]);
+  });
+});

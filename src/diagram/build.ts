@@ -174,7 +174,10 @@ export function buildDiagram(input: unknown): Built {
     const label = nodeLabel(n);
     const use = WIDTH_USE[n.shape] ?? 1;
     const natural = Math.max(...label.characters.split('\n').map((line, i) => layoutText({ ...label, characters: line, ...(i > 0 && n.note ? { fontSize: TYPE.note.size, fontWeight: TYPE.note.weight } : {}), runs: undefined }, null).width));
-    const width = Math.round(Math.min(NODE_MAX_WIDTH / use, Math.max(NODE_MIN.width, natural / use + PAD * 2)));
+    // a diamond as wide as its question on one line takes the room of three boxes: past a
+    // point its words wrap onto a second line instead
+    const most = n.shape === 'diamond' ? 340 : NODE_MAX_WIDTH / use;
+    const width = Math.round(Math.min(most, Math.max(NODE_MIN.width, natural / use + PAD * 2)));
     const node = makeNode(doc, n, label, width);
     nodeIds.set(n.id, node.id);
     made.set(n.id, node);
