@@ -200,9 +200,13 @@ export function buildDiagram(input: unknown): Built {
   // boxes in one layer share their size along the flow, so the layers line up
   for (const row of rows) {
     const along = Math.max(...row.map((id) => (across ? made.get(id)!.width : made.get(id)!.height)));
+    // and, going right, one height too (diamonds and ellipses keep theirs): a column of sources
+    // with a database among them reads as one column
+    const even = row.filter((id) => !['diamond', 'ellipse'].includes(d.nodes.find((n) => n.id === id)!.shape));
+    const tall = Math.max(0, ...even.map((id) => made.get(id)!.height));
     for (const id of row) {
       const n = made.get(id)!;
-      if (across && n.type !== 'ELLIPSE') made.set(id, resized(n, along, n.height));
+      if (across && n.type !== 'ELLIPSE') made.set(id, resized(n, along, even.includes(id) ? tall : n.height));
     }
   }
 
@@ -488,7 +492,7 @@ function resized(n: SceneNode, width: number, height: number): SceneNode {
 /** One box of the spec as a layer, its height grown to fit its words. */
 function makeNode(doc: SceneDoc, n: SpecNode, label: TextStyle, width: number): SceneNode {
   const c = ROLE_COLORS[n.role];
-  const minH = n.shape === 'diamond' ? 110 : n.shape === 'cylinder' ? 96 : n.shape === 'bubble' ? 84 : NODE_MIN.height;
+  const minH = n.shape === 'diamond' ? 110 : n.shape === 'cylinder' ? 80 : n.shape === 'bubble' ? 84 : NODE_MIN.height;
   const kind = n.shape === 'ellipse' ? 'ELLIPSE' : n.shape === 'box' || n.shape === 'pill' || n.shape === 'note' ? 'RECTANGLE' : 'VECTOR';
   let node: SceneNode = {
     ...createNode(doc, kind, null, { x: 0, y: 0, width, height: minH }),
