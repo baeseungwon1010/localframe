@@ -259,6 +259,30 @@ export function buildDiagram(input: unknown): Built {
         moved = true;
       }
     }
+    // two groups side by side in the same steps (parallel branches): the later one moves clear
+    const frames = groupRects(d, placed);
+    for (let i = 0; i < frames.length && !moved; i++) {
+      for (let j = i + 1; j < frames.length && !moved; j++) {
+        const [a, b] = [frames[i].rect, frames[j].rect];
+        const gap = ROW_GAP / 2;
+        if (!(a.x < b.x + b.width + gap && b.x < a.x + a.width + gap && a.y < b.y + b.height + gap && b.y < a.y + a.height + gap)) continue;
+        const [aStart, aSize, bStart, bSize] = across ? [a.y, a.height, b.y, b.height] : [a.x, a.width, b.x, b.width];
+        // the one further across the flow moves on, past the other
+        const [still, mover, by] = bStart + bSize / 2 >= aStart + aSize / 2 ? [frames[i], frames[j], aStart + aSize + gap - bStart] : [frames[j], frames[i], bStart + bSize + gap - aStart];
+        if (by <= 0) continue;
+        for (const row of rows) {
+          const first = row.findIndex((id) => groupOf.get(id) === mover.id);
+          if (first < 0) continue;
+          // the rest of the row moves with it, unless it belongs to the group staying put
+          for (const id of row.slice(first)) {
+            if (groupOf.get(id) === still.id) continue;
+            const q = placed.get(id)!;
+            placed.set(id, across ? { ...q, y: q.y + by } : { ...q, x: q.x + by });
+          }
+        }
+        moved = true;
+      }
+    }
     if (!moved) break;
   }
 

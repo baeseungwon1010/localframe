@@ -135,3 +135,14 @@ describe('diagram layout, from what agents ran into', () => {
     expect(lintDiagram(buildDiagram({ nodes: ['a', 'b'], edges: ['a -> b: send', 'b --> a: retry'] })).issues.map((i) => i.code)).not.toContain('same-path');
   });
 });
+
+describe('parallel groups', () => {
+  it('get frames of their own', () => {
+    const b = buildDiagram({
+      groups: [{ id: 'ingest', title: 'Ingest', nodes: ['docs', 'chunk', 'embed', 'store'] }, { id: 'retrieve', title: 'Retrieve', nodes: ['ask', 'embedq', 'search'] }],
+      nodes: ['docs', 'chunk', 'embed', 'store', 'ask', 'embedq', 'search', 'answer'],
+      edges: ['docs -> chunk', 'chunk -> embed', 'embed -> store', 'ask -> embedq', 'embedq -> search', 'store -> search', 'search -> answer'],
+    });
+    expect(lintDiagram(b).issues.map((i) => i.code)).not.toContain('group-overlap');
+  });
+});
