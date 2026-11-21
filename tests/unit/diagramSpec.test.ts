@@ -130,9 +130,20 @@ describe('diagram layout, from what agents ran into', () => {
   });
 
   it('flags two edges drawn on the same path', () => {
-    const lint = lintDiagram(buildDiagram({ nodes: ['a', 'b'], edges: ['a -> b: send', 'a <-> b: track'] }));
+    const lint = lintDiagram(buildDiagram({ nodes: ['a', 'b'], edges: ['a -- b: pairs', 'a -- b: reviews'] }));
     expect(lint.issues.map((i) => i.code)).toContain('same-path');
     expect(lintDiagram(buildDiagram({ nodes: ['a', 'b'], edges: ['a -> b: send', 'b --> a: retry'] })).issues.map((i) => i.code)).not.toContain('same-path');
+  });
+});
+
+describe('arrowheads on one side of a box', () => {
+  it('are spread along it, not merged', () => {
+    const b = buildDiagram({ nodes: ['a', 'b', 'c', 'db'], edges: ['a -> db', 'b -> db', 'c -> db'] });
+    const ats = b.ids.edges.map((id) => b.doc.get(id)!.endBind!.at);
+    expect(new Set(ats).size).toBe(3);
+    // a fan out without arrowheads at its start keeps its shared trunk
+    const fan = buildDiagram({ nodes: ['lead', 'x', 'y'], edges: ['lead -> x', 'lead -> y'] });
+    expect(fan.ids.edges.map((id) => fan.doc.get(id)!.startBind!.at)).toEqual([undefined, undefined]);
   });
 });
 

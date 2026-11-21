@@ -326,14 +326,42 @@ export function buildDiagram(input: unknown): Built {
 
   // connectors, bound to their boxes and routed around the rest
   const edgeIds: string[] = [];
+  // forward edges leave the far side and arrive at the near one; loops go round underneath
+  const sides = d.edges.map((e, i) => {
+    const la = layer.get(e.from)!;
+    const lb = layer.get(e.to)!;
+    return la === lb ? (['auto', 'auto'] as const) : back.has(i) || la > lb ? (across ? (['bottom', 'bottom'] as const) : (['right', 'right'] as const)) : across ? (['right', 'left'] as const) : (['bottom', 'top'] as const);
+  });
+  // arrowheads that land on one side of a box are spread along it, in the order their other ends
+  // come, so they don't merge into one (edges leaving without an arrowhead still share a trunk)
+  const spread = new Map<string, number>(); // `${edge}:${end}` → where along the side
+  {
+    const ends = new Map<string, { key: string; other: string }[]>();
+    d.edges.forEach((e, i) => {
+      const add = (node: string, side: string, end: 'a' | 'b', other: string) => {
+        if (side === 'auto') return;
+        const k = `${node}:${side}`;
+        ends.set(k, [...(ends.get(k) ?? []), { key: `${i}:${end}`, other }]);
+      };
+      if (e.arrow !== 'none') add(e.to, sides[i][1], 'b', e.from);
+      if (e.arrow === 'both') add(e.from, sides[i][0], 'a', e.to);
+    });
+    const centre = (id: string) => {
+      const n = doc.get(nodeIds.get(id)!)!;
+      return across ? n.y + n.height / 2 : n.x + n.width / 2;
+    };
+    for (const list of ends.values()) {
+      if (list.length < 2) continue;
+      list.sort((p, q) => centre(p.other) - centre(q.other));
+      list.forEach((x, k) => spread.set(x.key, Math.round(((k + 1) / (list.length + 1)) * 1000) / 1000));
+    }
+  }
   d.edges.forEach((e, i) => {
     const a = doc.get(nodeIds.get(e.from)!)!;
     const b = doc.get(nodeIds.get(e.to)!)!;
-    const la = layer.get(e.from)!;
-    const lb = layer.get(e.to)!;
-    // forward edges leave the far side and arrive at the near one; loops go round underneath
-    const [sa, sb] =
-      la === lb ? (['auto', 'auto'] as const) : back.has(i) || la > lb ? (across ? (['bottom', 'bottom'] as const) : (['right', 'right'] as const)) : across ? (['right', 'left'] as const) : (['bottom', 'top'] as const);
+    const [sa, sb] = sides[i];
+    const atA = spread.get(`${i}:a`);
+    const atB = spread.get(`${i}:b`);
     const base = createNode(doc, 'LINE', null, { x: a.x, y: a.y, width: 1, height: 0 });
     let line: SceneNode = lineFromEnds(base, { x: a.x + a.width / 2, y: a.y + a.height / 2 }, { x: b.x + b.width / 2, y: b.y + b.height / 2 });
     line = {
@@ -345,8 +373,8 @@ export function buildDiagram(input: unknown): Built {
       arrowStart: e.arrow === 'both',
       arrowEnd: e.arrow !== 'none',
       elbow: true,
-      startBind: { nodeId: a.id, anchor: sa },
-      endBind: { nodeId: b.id, anchor: sb },
+      startBind: { nodeId: a.id, anchor: sa, ...(atA !== undefined ? { at: atA } : {}) },
+      endBind: { nodeId: b.id, anchor: sb, ...(atB !== undefined ? { at: atB } : {}) },
       ...(e.label ? { label: textStyle(e.label, TYPE.edge.size, TYPE.edge.weight, { autoResize: 'width' }), labelColor: '#3C4043' } : {}),
     };
     doc.set(line);
