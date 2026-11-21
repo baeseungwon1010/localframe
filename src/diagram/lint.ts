@@ -19,6 +19,8 @@ export const VIEW_WIDTH = 1600;
 export const MIN_SHOWN = 12;
 const MAX_TEXT = 40;
 const MAX_NOTE = 90;
+/** About where words on an edge start to wrap. */
+const MAX_EDGE = 24;
 const MAX_LAYER = 7;
 
 export function lintDiagram(b: Built): { issues: Issue[]; size: { width: number; height: number }; scale: number } {
@@ -80,6 +82,15 @@ export function lintDiagram(b: Built): { issues: Issue[]; size: { width: number;
     if ([...n.text].length > MAX_TEXT) issues.push({ level: 'warn', code: 'long-text', message: `"${n.id}" has ${[...n.text].length} characters; keep a box's text under ${MAX_TEXT} and move detail into its note.`, at: n.id });
     if (n.note && [...n.note].length > MAX_NOTE) issues.push({ level: 'warn', code: 'long-note', message: `The note of "${n.id}" has ${[...n.note].length} characters; keep it under ${MAX_NOTE}, or make it a box of its own.`, at: n.id });
   }
+
+  // words on an edge wrap past a width: then they read as two labels
+  b.ids.edges.forEach((id, i) => {
+    const e = d.edges[i];
+    const ln = labelNode(box(id));
+    if (e.label && ln && ln.height > (ln.text?.fontSize ?? 15) * 1.8) {
+      issues.push({ level: 'warn', code: 'long-edge-label', message: `The words on ${e.from} → ${e.to} ("${e.label}") wrap onto two lines; keep an edge's words to a few (name what passes, not how), about ${MAX_EDGE} characters at most.`, at: e.from });
+    }
+  });
 
   // connectors: through boxes, and across each other
   const paths = b.ids.edges.map((id) => worldPath(doc.get(id)!, doc));

@@ -150,6 +150,7 @@ The builder takes care of layout and looks. What it can't fix is what the spec s
 | `tiny-text` | warn | fitted to 1600px wide, the smallest text drops under 12px | split the diagram, or shorten labels; go `down` only for a long chain (a wide architecture gets worse) |
 | `long-text` | warn | box text over 40 characters | move detail to the note |
 | `long-note` | warn | note over 90 characters | shorten, or make it its own box |
+| `long-edge-label` | warn | words on an edge wrap onto two lines (about 24 characters) | name what passes, in a few words |
 | `edge-through-box` | warn | an edge runs through another box | reorder nodes, or add a step |
 | `crossings` | info/warn | edges cross | list nodes in flow order, group related ones |
 | `group-overlap` | warn | two group frames overlap | keep each group's boxes in their own run of steps, or drop the group for one of two side-by-side branches |
