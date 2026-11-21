@@ -14,16 +14,18 @@ export async function previewImage(file: ExportedFile): Promise<string | null> {
   if (!ids.length) return null;
   await loadFonts();
   const scale = 1;
-  const { canvas } = await renderCanvas(doc, { ids, background: page?.background ?? file.background }, scale);
-  // keep the picture a sensible size
+  const background = page?.background ?? file.background;
+  const { canvas } = await renderCanvas(doc, { ids, background }, scale);
+  // a margin of the page around the content, and a sensible size
+  const pad = Math.round(Math.max(canvas.width, canvas.height) * 0.03) + 16;
   const max = 1600;
-  if (canvas.width > max || canvas.height > max) {
-    const k = max / Math.max(canvas.width, canvas.height);
-    const small = document.createElement('canvas');
-    small.width = Math.round(canvas.width * k);
-    small.height = Math.round(canvas.height * k);
-    small.getContext('2d')!.drawImage(canvas, 0, 0, small.width, small.height);
-    return small.toDataURL('image/png');
-  }
-  return canvas.toDataURL('image/png');
+  const k = Math.min(1, max / (Math.max(canvas.width, canvas.height) + pad * 2));
+  const out = document.createElement('canvas');
+  out.width = Math.round((canvas.width + pad * 2) * k);
+  out.height = Math.round((canvas.height + pad * 2) * k);
+  const ctx = out.getContext('2d')!;
+  ctx.fillStyle = background;
+  ctx.fillRect(0, 0, out.width, out.height);
+  ctx.drawImage(canvas, pad * k, pad * k, canvas.width * k, canvas.height * k);
+  return out.toDataURL('image/png');
 }
