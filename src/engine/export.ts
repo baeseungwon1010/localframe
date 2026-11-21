@@ -3,7 +3,7 @@ import type { SceneDoc } from './doc.ts';
 import { embeddedFontCss, type TextRun } from './fonts.ts';
 import { ensureImages, imageDataUrl, imageSize } from './images.ts';
 import { instanceDoc } from './instances.ts';
-import { type Mat, type Rect, IDENTITY, localMatrix, unionRects } from './math.ts';
+import { type Mat, type Rect, IDENTITY, apply, localMatrix, unionRects } from './math.ts';
 import { buildPdf, type PdfPage } from './pdf.ts';
 import { ELBOW_RADIUS, arrowSize, capOf, clampRadii, gradientRaster, imageFilter, tracePolyline, drawNode, effectReach, imageRect, imagesUsed, joinOf, lineShape, sideBands } from './render.ts';
 import { fontStack, layoutText, lineOffset } from './text.ts';
@@ -65,7 +65,12 @@ export function exportBounds(doc: SceneDoc, ids: string[]): Rect | null {
     const b = doc.worldBounds(id);
     if (clips(n) && !effectReach(n)) return b;
     const pad = overhang(doc, id);
-    return { x: b.x - pad, y: b.y - pad, width: b.width + pad * 2, height: b.height + pad * 2 };
+    const r = { x: b.x - pad, y: b.y - pad, width: b.width + pad * 2, height: b.height + pad * 2 };
+    // a line's words stand upright around their point and may reach past the line itself
+    const ln = n.type === 'LINE' ? labelNode(n) : null;
+    if (!ln) return r;
+    const c = apply(doc.world(id), { x: ln.x + ln.width / 2, y: ln.y + ln.height / 2 });
+    return unionRects([r, { x: c.x - ln.width / 2, y: c.y - ln.height / 2, width: ln.width, height: ln.height }])!;
   });
   const u = unionRects(rects);
   if (!u) return null;
