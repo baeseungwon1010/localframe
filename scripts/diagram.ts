@@ -17,7 +17,8 @@ const args = process.argv.slice(2);
 const outAt = args.indexOf('--out');
 const outDir = outAt >= 0 ? args[outAt + 1] : null;
 const png = !args.includes('--no-png');
-const specs = args.filter((a, i) => !a.startsWith('--') && (outAt < 0 || i !== outAt + 1));
+// what this writes (.localframe.json, .lint.json) isn't a spec: a glob such as *.json picks them up too
+const specs = args.filter((a, i) => !a.startsWith('--') && (outAt < 0 || i !== outAt + 1) && !/\.(localframe|lint)\.json$/i.test(a));
 if (!specs.length) {
   console.error('usage: npm run diagram -- <spec.json>... [--out <dir>] [--no-png]');
   process.exit(2);
