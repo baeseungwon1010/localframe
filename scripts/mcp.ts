@@ -3,7 +3,8 @@
 // and the problems a reader would trip over, fixes the spec and tries again; then saves the file
 // or hands over a link that opens it in localframe.
 //
-//   node scripts/mcp.ts         (from this repo; .mcp.json registers it for Claude Code)
+//   node scripts/mcp.mjs        (from this repo, on any Node.js from 20; .mcp.json registers it)
+//   node scripts/mcp.ts         (the same, on Node.js 22.18 or later)
 //
 // It speaks MCP over stdio (JSON-RPC, one message per line) with no SDK, and runs on this
 // machine only: nothing is sent anywhere. Logs go to stderr, as stdout carries the protocol.
@@ -22,6 +23,8 @@ import { Renderer, diagramSvg, findFonts } from './diagramRender.ts';
 
 const VERSION = '0.1.0';
 const here = import.meta.dirname;
+/** The repository, when run from it (scripts/mcp.mjs bundles this file elsewhere first). */
+const repo = process.env.LOCALFRAME_REPO ?? join(here, '..');
 /** Where links open: the public web app, or another copy of it (LOCALFRAME_URL). */
 const APP_URL = (process.env.LOCALFRAME_URL ?? 'https://baeseungwon1010.github.io/localframe/').replace(/\/?$/, '/');
 /** Chat apps may cut links longer than this. */
@@ -29,8 +32,8 @@ const LONG_LINK = 8000;
 
 const firstFile = (...paths: string[]) => paths.find((p) => existsSync(p)) ?? null;
 // next to the server when packaged (scripts/mcpb.ts), else in the repo
-const guidePath = firstFile(join(here, 'diagram-spec.md'), join(here, '../docs/diagram-spec.md'));
-const renderer = new Renderer(findFonts(join(here, 'fonts'), join(here, '../node_modules/@fontsource')));
+const guidePath = firstFile(join(here, 'diagram-spec.md'), join(repo, 'docs/diagram-spec.md'));
+const renderer = new Renderer(findFonts(join(here, 'fonts'), join(repo, 'node_modules/@fontsource')));
 
 const log = (...a: unknown[]) => console.error('[localframe]', ...a);
 

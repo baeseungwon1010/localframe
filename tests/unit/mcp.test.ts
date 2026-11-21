@@ -7,7 +7,7 @@ import { ExportedFileSchema } from '../../shared/schema.ts';
 
 /** Talks to the MCP server the way a client does: JSON-RPC, one message per line. */
 function server() {
-  const p = spawn(process.execPath, ['scripts/mcp.ts'], { stdio: ['pipe', 'pipe', 'ignore'] });
+  const p = spawn(process.execPath, ['scripts/mcp.mjs'], { stdio: ['pipe', 'pipe', 'ignore'] });
   let buf = '';
   const waiting = new Map<number, (m: { result?: any; error?: any }) => void>();
   p.stdout.on('data', (d) => {
