@@ -332,9 +332,8 @@ export function buildDiagram(input: unknown): Built {
       behind.push({ ...t, x: frame.x + 16, y: frame.y + 10 });
     }
   }
-  for (const n of behind) doc.set(n);
-
-  // connectors, bound to their boxes and routed around the rest
+  // connectors, bound to their boxes and routed around the other boxes (the frames go in after:
+  // edges into a group cross its frame, and as obstacles they'd leave no route at all)
   const edgeIds: string[] = [];
   // forward edges leave the far side and arrive at the near one; loops go round underneath
   const sides = d.edges.map((e, i) => {
@@ -391,6 +390,8 @@ export function buildDiagram(input: unknown): Built {
     doc.set(settleLine(doc, line));
     edgeIds.push(line.id);
   });
+  for (const n of behind) doc.set(n);
+
   // words on edges go where they hide nothing and nothing hides them. Where several edges leave (or
   // reach) one box they share a trunk, so their words first try their own last (or first) stretch;
   // else the middle; else whichever spot along the edge is clearest of boxes, group titles, other

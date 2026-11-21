@@ -169,3 +169,15 @@ describe('a diagram going down', () => {
     expect(Math.max(...gaps) - Math.min(...gaps)).toBeLessThan(1);
   });
 });
+
+describe('edges in a grouped diagram', () => {
+  it('go round boxes in their way instead of through them', () => {
+    const b = buildDiagram({
+      direction: 'down',
+      groups: [{ id: 'core', nodes: ['auth', 'orders', 'catalog'] }, { id: 'data', nodes: ['users', 'db'] }],
+      nodes: ['client', 'gw', 'auth', 'orders', 'catalog', 'users', 'db', 'pay'],
+      edges: ['client <-> gw', 'gw <-> auth', 'gw <-> orders', 'gw <-> catalog', 'auth <-> users', 'orders <-> db', 'catalog <-> db', 'orders <-> pay', 'users <-> db'],
+    });
+    expect(lintDiagram(b).issues.map((i) => i.code)).not.toContain('edge-through-box');
+  });
+});
