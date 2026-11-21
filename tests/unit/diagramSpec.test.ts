@@ -87,3 +87,51 @@ describe('diagram specs in the app', () => {
     await expect(readDiagramLink('%7Bnope')).rejects.toThrow(/diagram link/);
   });
 });
+
+describe('diagram layout, from what agents ran into', () => {
+  const box = (b: ReturnType<typeof buildDiagram>, id: string) => b.doc.get(b.ids.nodes.get(id)!)!;
+
+  it('keeps boxes out of groups they are not in', () => {
+    const b = buildDiagram({
+      groups: [{ id: 'core', nodes: ['auth', 'orders', 'catalog'] }, { id: 'data', nodes: ['users', 'db'] }],
+      nodes: ['client', 'gw', 'auth', 'orders', 'catalog', 'users', 'db', 'pay'],
+      edges: ['client <-> gw', 'gw <-> auth', 'gw <-> orders', 'gw <-> catalog', 'auth <-> users', 'orders <-> db', 'catalog <-> db', 'orders <-> pay', 'users <-> db'],
+    });
+    expect(lintDiagram(b).issues.map((i) => i.code)).not.toContain('box-in-group');
+    const frame = b.doc.get(b.ids.groups.get('data')!)!;
+    const pay = box(b, 'pay');
+    const inside = pay.x < frame.x + frame.width && frame.x < pay.x + pay.width && pay.y < frame.y + frame.height && frame.y < pay.y + pay.height;
+    expect(inside).toBe(false);
+  });
+
+  it("doesn't let a plain line push a box down a step", () => {
+    const b = buildDiagram({ direction: 'down', nodes: ['lead', 'a', 'b', 'c'], edges: ['lead -> a', 'lead -> b', 'lead -> c', 'a -- b: pairs', 'b -- c'] });
+    expect(new Set(['a', 'b', 'c'].map((id) => box(b, id).y)).size).toBe(1);
+  });
+
+  it('puts words on edges where no box or other words hide them', async () => {
+    const { labelNode } = await import('../../src/engine/labels.ts');
+    const { apply } = await import('../../src/engine/math.ts');
+    const b = buildDiagram({
+      direction: 'down',
+      nodes: ['created', 'paid', 'shipped', 'cancelled', 'delivered'],
+      edges: ['created -> paid: payment ok', 'paid --> created: payment failed', 'paid -> shipped: ship', 'paid -> cancelled: cancel before ship', 'shipped --> paid: returned to sender', 'shipped -> delivered: delivered'],
+    });
+    const words = b.ids.edges.map((id) => {
+      const line = b.doc.get(id)!;
+      const ln = labelNode(line)!;
+      const c = apply(b.doc.world(id), { x: ln.x + ln.width / 2, y: ln.y + ln.height / 2 });
+      return { x: c.x - ln.width / 2, y: c.y - ln.height / 2, width: ln.width, height: ln.height };
+    });
+    const boxes = [...b.ids.nodes.values()].map((id) => b.doc.get(id)!);
+    const hits = (a: { x: number; y: number; width: number; height: number }, o: typeof a) => a.x < o.x + o.width && o.x < a.x + a.width && a.y < o.y + o.height && o.y < a.y + a.height;
+    for (const w of words) expect(boxes.some((o) => hits(w, o))).toBe(false);
+    words.forEach((w, i) => words.slice(i + 1).forEach((o) => expect(hits(w, o)).toBe(false)));
+  });
+
+  it('flags two edges drawn on the same path', () => {
+    const lint = lintDiagram(buildDiagram({ nodes: ['a', 'b'], edges: ['a -> b: send', 'a <-> b: track'] }));
+    expect(lint.issues.map((i) => i.code)).toContain('same-path');
+    expect(lintDiagram(buildDiagram({ nodes: ['a', 'b'], edges: ['a -> b: send', 'b --> a: retry'] })).issues.map((i) => i.code)).not.toContain('same-path');
+  });
+});

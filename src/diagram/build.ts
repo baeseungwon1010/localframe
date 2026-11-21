@@ -4,7 +4,8 @@ import { settleLine } from '../engine/connectors.ts';
 import { CONNECTOR_COLOR, DIAGRAM_COLORS, DIAGRAM_TEXT } from '../engine/diagramColors.ts';
 import { SceneDoc } from '../engine/doc.ts';
 import { lineFromEnds, linePoints } from '../engine/geometry.ts';
-import { heightForLabel } from '../engine/labels.ts';
+import { heightForLabel, labelNode } from '../engine/labels.ts';
+import { type Point, type Rect, apply } from '../engine/math.ts';
 import { createNode, solid } from '../engine/nodes.ts';
 import { layoutText } from '../engine/text.ts';
 import { shapeVector } from '../engine/vector.ts';
@@ -89,7 +90,8 @@ type Placed = { id: string; layer: number; x: number; y: number; width: number; 
 /** Layers along the flow: every edge goes from an earlier layer to a later one, loops aside. */
 function layers(d: Diagram): { layer: Map<string, number>; back: Set<number> } {
   const out = new Map(d.nodes.map((n) => [n.id, [] as { to: string; i: number }[]]));
-  d.edges.forEach((e, i) => out.get(e.from)!.push({ to: e.to, i }));
+  // a plain line (no arrow) says two boxes are related, not that one comes after the other
+  d.edges.forEach((e, i) => e.arrow !== 'none' && out.get(e.from)!.push({ to: e.to, i }));
   // edges that close a loop are turned round for layering (depth-first, in the order given)
   const back = new Set<number>();
   const state = new Map<string, 1 | 2>();
@@ -104,7 +106,7 @@ function layers(d: Diagram): { layer: Map<string, number>; back: Set<number> } {
   for (const n of d.nodes) if (!state.has(n.id)) visit(n.id);
   // longest path from the starts
   const layer = new Map(d.nodes.map((n) => [n.id, 0]));
-  const forward = d.edges.map((e, i) => (back.has(i) ? { from: e.to, to: e.from } : e));
+  const forward = d.edges.flatMap((e, i) => (e.arrow === 'none' ? [] : [back.has(i) ? { from: e.to, to: e.from } : e]));
   for (let pass = 0; pass < d.nodes.length; pass++) {
     let changed = false;
     for (const e of forward) {
@@ -236,6 +238,30 @@ export function buildDiagram(input: unknown): Built {
     along += thick + gaps[r];
   });
 
+  // a frame spans every layer its group is in, and each layer is centred on its own: a box outside
+  // the group can land inside the frame. Push such boxes (and the boxes beyond them in their layer) clear.
+  for (let pass = 0; pass < 12; pass++) {
+    let moved = false;
+    for (const { id: g, rect: r } of groupRects(d, placed)) {
+      for (const p of [...placed.values()]) {
+        if (groupOf.get(p.id) === g) continue;
+        const gap = ROW_GAP / 2;
+        if (!(p.x < r.x + r.width + gap && r.x < p.x + p.width + gap && p.y < r.y + r.height + gap && r.y < p.y + p.height + gap)) continue;
+        const row = rows[p.layer];
+        const i = row.indexOf(p.id);
+        const [start, size, rStart, rSize] = across ? [p.y, p.height, r.y, r.height] : [p.x, p.width, r.x, r.width];
+        const before = start + size / 2 < rStart + rSize / 2;
+        const by = before ? start + size - rStart + gap : rStart + rSize - start + gap;
+        for (const id of before ? row.slice(0, i + 1) : row.slice(i)) {
+          const q = placed.get(id)!;
+          placed.set(id, across ? { ...q, y: q.y + (before ? -by : by) } : { ...q, x: q.x + (before ? -by : by) });
+        }
+        moved = true;
+      }
+    }
+    if (!moved) break;
+  }
+
   // move everything so the top left of the content is at the margin, below the title
   const head = (d.title ? TYPE.title.size * 1.3 : 0) + (d.subtitle ? TYPE.subtitle.size * 1.5 + 8 : 0) + (d.title || d.subtitle ? 40 : 0);
   const boxes = [...placed.values()];
@@ -303,20 +329,62 @@ export function buildDiagram(input: unknown): Built {
     doc.set(settleLine(doc, line));
     edgeIds.push(line.id);
   });
-  // where several edges leave (or reach) one box they share a trunk, so their words go on their
-  // own last (or first) stretch instead of the middle
+  // words on edges go where they hide nothing and nothing hides them. Where several edges leave (or
+  // reach) one box they share a trunk, so their words first try their own last (or first) stretch;
+  // else the middle; else whichever spot along the edge is clearest of boxes, group titles, other
+  // words and other edges.
   const fan = (key: 'from' | 'to') => new Map(d.edges.map((e) => [e[key], d.edges.filter((o) => o[key] === e[key]).length]));
   const fanOut = fan('from');
   const fanIn = fan('to');
+  const worldPath = (id: string): Point[] => {
+    const m = doc.world(id);
+    return linePoints(doc.get(id)!).map((p) => apply(m, p));
+  };
+  const paths = edgeIds.map(worldPath);
+  const solids: Rect[] = [...[...nodeIds.values()].map((id) => doc.worldBounds(id)), ...behind.filter((n) => n.type === 'TEXT').map((n) => doc.worldBounds(n.id))];
+  const words: Rect[] = [];
+  // the picture ends where the boxes and frames do: words past that are cut off
+  // (and the margin around it, 12px of which words may use)
+  const content = [...solids, ...behind.map((n) => doc.worldBounds(n.id)), ...paths.flat().map((p) => ({ x: p.x, y: p.y, width: 0, height: 0 }))];
+  const inside = {
+    x: Math.min(...content.map((r) => r.x)) - 12,
+    y: Math.min(...content.map((r) => r.y)) - 12,
+    right: Math.max(...content.map((r) => r.x + r.width)) + 12,
+    bottom: Math.max(...content.map((r) => r.y + r.height)) + 12,
+  };
+  const outside = (r: Rect) => r.width * r.height - area(r, { x: inside.x, y: inside.y, width: inside.right - inside.x, height: inside.bottom - inside.y });
   d.edges.forEach((e, i) => {
     const line = doc.get(edgeIds[i])!;
-    if (!e.label || (fanOut.get(e.from)! < 2 && fanIn.get(e.to)! < 2)) return;
-    const pts = linePoints(line);
+    if (!e.label) return;
+    const pts = paths[i];
     const lens = pts.slice(1).map((p, k) => Math.hypot(p.x - pts[k].x, p.y - pts[k].y));
-    const total = lens.reduce((s, l) => s + l, 0);
-    if (total <= 0 || lens.length < 2) return;
-    const at = fanOut.get(e.from)! >= 2 ? (total - lens[lens.length - 1] / 2) / total : lens[0] / 2 / total;
-    doc.set({ ...line, labelAt: Math.round(at * 1000) / 1000 });
+    const total = lens.reduce((sum, l) => sum + l, 0);
+    if (total <= 0) return;
+    const fanned = fanOut.get(e.from)! >= 2 || fanIn.get(e.to)! >= 2;
+    const own = lens.length >= 2 && fanned ? (fanOut.get(e.from)! >= 2 ? (total - lens[lens.length - 1] / 2) / total : lens[0] / 2 / total) : null;
+    const tries = [...(own !== null ? [own] : []), 0.5, 0.38, 0.62, 0.26, 0.74, 0.16, 0.84, 0.32, 0.68, 0.44, 0.56, 0.1, 0.9];
+    const m = doc.world(line.id);
+    const rectAt = (t: number): Rect => {
+      // the words stand upright around their point on the line, however the line turns
+      const ln = labelNode({ ...line, labelAt: t })!;
+      const c = apply(m, { x: ln.x + ln.width / 2, y: ln.y + ln.height / 2 });
+      return { x: c.x - ln.width / 2 - 3, y: c.y - ln.height / 2 - 2, width: ln.width + 6, height: ln.height + 4 };
+    };
+    const cost = (r: Rect) =>
+      solids.reduce((c, o) => c + area(r, o), 0) * 4 +
+      outside(r) * 4 +
+      words.reduce((c, o) => c + area(r, o), 0) * 4 +
+      paths.reduce((c, path, j) => c + (j === i ? 0 : crossings(path, r) * 400), 0);
+    let best = { t: tries[0], rect: rectAt(tries[0]), cost: Infinity };
+    for (const t of tries) {
+      const rect = rectAt(t);
+      const c = cost(rect);
+      if (c < best.cost - 0.5) best = { t, rect, cost: c };
+      // under a pixel of overlap is rounding, not something hidden
+      if (c < 1) break;
+    }
+    words.push(best.rect);
+    if (Math.abs(best.t - 0.5) > 1e-6) doc.set({ ...line, labelAt: Math.round(best.t * 1000) / 1000 });
   });
 
   // title and subtitle, top left
@@ -396,4 +464,23 @@ function groupRects(d: Diagram, placed: Map<string, Placed>) {
     const bottom = Math.max(...members.map((m) => m.y + m.height)) + GROUP_PAD;
     return [{ id: g.id, title: g.title, rect: { x, y, width: right - x, height: bottom - y } }];
   });
+}
+
+/** How much of a rectangle another covers. */
+function area(a: Rect, b: Rect): number {
+  const w = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
+  const h = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
+  return w > 0 && h > 0 ? w * h : 0;
+}
+
+/** How many stretches of a path run through a rectangle. */
+function crossings(path: Point[], r: Rect): number {
+  let n = 0;
+  for (let i = 1; i < path.length; i++) {
+    const a = path[i - 1];
+    const b = path[i];
+    // the paths are elbows: each stretch is level or upright
+    if (Math.max(a.x, b.x) >= r.x && Math.min(a.x, b.x) <= r.x + r.width && Math.max(a.y, b.y) >= r.y && Math.min(a.y, b.y) <= r.y + r.height) n++;
+  }
+  return n;
 }
