@@ -345,22 +345,23 @@ export function buildDiagram(input: unknown): Built {
   // come, so they don't merge into one (edges leaving without an arrowhead still share a trunk)
   const spread = new Map<string, number>(); // `${edge}:${end}` → where along the side
   {
-    const ends = new Map<string, { key: string; other: string }[]>();
+    const ends = new Map<string, { key: string; other: string; head: boolean }[]>();
     d.edges.forEach((e, i) => {
-      const add = (node: string, side: string, end: 'a' | 'b', other: string) => {
+      const add = (node: string, side: string, end: 'a' | 'b', other: string, head: boolean) => {
         if (side === 'auto') return;
         const k = `${node}:${side}`;
-        ends.set(k, [...(ends.get(k) ?? []), { key: `${i}:${end}`, other }]);
+        ends.set(k, [...(ends.get(k) ?? []), { key: `${i}:${end}`, other, head }]);
       };
-      if (e.arrow !== 'none') add(e.to, sides[i][1], 'b', e.from);
-      if (e.arrow === 'both') add(e.from, sides[i][0], 'a', e.to);
+      add(e.to, sides[i][1], 'b', e.from, e.arrow !== 'none');
+      add(e.from, sides[i][0], 'a', e.to, e.arrow === 'both');
     });
     const centre = (id: string) => {
       const n = doc.get(nodeIds.get(id)!)!;
       return across ? n.y + n.height / 2 : n.x + n.width / 2;
     };
     for (const list of ends.values()) {
-      if (list.length < 2) continue;
+      // a side where only plain starts meet keeps its shared trunk
+      if (list.length < 2 || !list.some((x) => x.head)) continue;
       list.sort((p, q) => centre(p.other) - centre(q.other));
       list.forEach((x, k) => spread.set(x.key, Math.round(((k + 1) / (list.length + 1)) * 1000) / 1000));
     }

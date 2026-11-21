@@ -144,6 +144,15 @@ describe('arrowheads on one side of a box', () => {
     // a fan out without arrowheads at its start keeps its shared trunk
     const fan = buildDiagram({ nodes: ['lead', 'x', 'y'], edges: ['lead -> x', 'lead -> y'] });
     expect(fan.ids.edges.map((id) => fan.doc.get(id)!.startBind!.at)).toEqual([undefined, undefined]);
+    // but a start with an arrowhead doesn't share its point with another edge
+    const mixed = buildDiagram({ nodes: ['browser', 'app', 'auth'], edges: ['browser -> app: code', 'browser <-> auth: login / redirect'] });
+    expect(new Set(mixed.ids.edges.map((id) => mixed.doc.get(id)!.startBind!.at)).size).toBe(2);
+  });
+
+  it('flags words on an edge that wrap', () => {
+    const lint = lintDiagram(buildDiagram({ nodes: ['a', 'b'], edges: ['a -> b: request with a token and the user data'] }));
+    expect(lint.issues.map((i) => i.code)).toContain('long-edge-label');
+    expect(lintDiagram(buildDiagram({ nodes: ['a', 'b'], edges: ['a -> b: token'] })).issues.map((i) => i.code)).not.toContain('long-edge-label');
   });
 });
 
