@@ -1653,7 +1653,16 @@ export function buildWith(input: unknown, roundSkips: boolean, keepStraight = tr
             const Y = X === 'x' ? 'y' : 'x';
             return Math.min(Math.max(a[Y], b[Y]), Math.max(c[Y], f[Y])) - Math.max(Math.min(a[Y], b[Y]), Math.min(c[Y], f[Y])) > 4;
           });
-          if (cut || stillHeads || onRun) continue;
+          // (nor along a group's frame, where it reads as part of it)
+          const Y = X === 'x' ? 'y' : 'x';
+          const [lo, hi] = [Math.min(a[Y], b[Y]), Math.max(a[Y], b[Y])];
+          const onFrame = behind.some((f) => {
+            if (f.type === 'TEXT') return false;
+            const [fLo, fHi] = X === 'x' ? [f.y, f.y + f.height] : [f.x, f.x + f.width];
+            const fs = X === 'x' ? [f.x, f.x + f.width] : [f.y, f.y + f.height];
+            return Math.min(hi, fHi) - Math.max(lo, fLo) >= 24 && fs.some((w) => Math.abs(v - w) < 12);
+          });
+          if (cut || stillHeads || onRun || onFrame) continue;
           const n = crossing(trial);
           if (!best || n < best.n) best = { trial, n };
         }
