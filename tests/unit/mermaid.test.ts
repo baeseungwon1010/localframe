@@ -329,3 +329,20 @@ describe('links marked at both ends', () => {
     ]);
   });
 });
+
+describe('more of what Mermaid writes', () => {
+  it('reads ER relationships in words', () => {
+    const spec = specFromMermaid('erDiagram\n  A only one to zero or more B : owns\n  B one or more optionally to zero or one C');
+    expect(spec.edges).toEqual([
+      { from: 'A', to: 'B', label: 'owns (1 to 0..*)', arrow: 'none' },
+      { from: 'B', to: 'C', label: '1..* to 0..1', style: 'dashed', arrow: 'none' },
+    ]);
+  });
+  it('reads a class with its body on one line, names in backticks, and generic members', () => {
+    const spec = specFromMermaid('classDiagram\n  class Shape{ <<interface>> }\n  class Bag { +List~int~ ids; +add(x) }\n  Shape <|-- `Odd Name`');
+    const nodes = spec.nodes.map((n) => (typeof n === 'string' ? { id: n, note: undefined } : n));
+    expect(nodes.find((n) => n.id === 'Shape')!.note).toBe('«interface»');
+    expect(nodes.find((n) => n.id === 'Bag')!.note).toBe('+List<int> ids, +add(x)');
+    expect(spec.edges).toEqual([{ from: 'Shape', to: 'Odd Name', arrow: 'start', label: 'extends' }]);
+  });
+});

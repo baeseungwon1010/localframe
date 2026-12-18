@@ -393,6 +393,10 @@ const ER_HEADER = /^erDiagram\s*;?\s*$/i;
 
 // how many, at one end of a relationship: Mermaid's crow's feet, read from either side
 const ER_ENDS: Record<string, string> = { '||': '1', '|o': '0..1', 'o|': '0..1', '}|': '1..*', '|{': '1..*', '}o': '0..*', 'o{': '0..*' };
+// (the same, in words: "zero or more", "only one", "1+")
+const ER_WORDS = String.raw`only one|one or zero|zero or one|one or more|one or many|zero or more|zero or many|many\([01]\)|[01]\+|1`;
+const ER_WORD_ENDS = (w: string) =>
+  /^(only one|1)$/i.test(w) ? '||' : /^(one or zero|zero or one)$/i.test(w) ? '|o' : /^(one or more|one or many|many\(1\)|1\+)$/i.test(w) ? '|{' : 'o{';
 
 /**
  * A Mermaid ER diagram: each entity a box, its attributes (keys marked) as its note; each
@@ -438,8 +442,11 @@ function specFromMermaidER(lines: string[], title: string | undefined): DiagramS
       inside = touch(open[1]);
       continue;
     }
-    // A ||--o{ B : "label"
-    const rel = new RegExp(`^(${ID}(?:\\s*\\[[^\\]]*\\])?)\\s*([|}o]{2})(--|\\.\\.)([|{o]{2})\\s*(${ID}(?:\\s*\\[[^\\]]*\\])?)\\s*(?::\\s*(.*))?$`, 'u').exec(stmt);
+    // A ||--o{ B : "label", or in words: A only one to zero or more B : label
+    const words = new RegExp(`^(${ID}(?:\\s*\\[[^\\]]*\\])?)\\s+(${ER_WORDS})\\s+(optionally to|to)\\s+(${ER_WORDS})\\s+(${ID}(?:\\s*\\[[^\\]]*\\])?)\\s*(?::\\s*(.*))?$`, 'iu').exec(stmt);
+    const rel =
+      new RegExp(`^(${ID}(?:\\s*\\[[^\\]]*\\])?)\\s*([|}o]{2})(--|\\.\\.)([|{o]{2})\\s*(${ID}(?:\\s*\\[[^\\]]*\\])?)\\s*(?::\\s*(.*))?$`, 'u').exec(stmt) ??
+      (words && [words[0], words[1], ER_WORD_ENDS(words[2]), /^optionally/i.test(words[3]) ? '..' : '--', ER_WORD_ENDS(words[4]), words[5], words[6]]);
     if (rel) {
       const [a, b] = [touch(rel[1]), touch(rel[5])];
       const [ma, mb] = [ER_ENDS[rel[2]], ER_ENDS[rel[4]]];
@@ -494,7 +501,8 @@ const CLASS_LINKS: { re: RegExp; word: string; toLeft: boolean; dashed?: boolean
  * own label and how many on each end; a namespace as a group.
  */
 function specFromMermaidClass(lines: string[], title: string | undefined): DiagramSpec {
-  const ID = String.raw`[\p{L}\p{N}_][\p{L}\p{N}_.-]*(?:~[^~]*~)?`;
+  // (a name in backticks may hold anything but a backtick)
+  const ID = String.raw`(?:\x60[^\x60]+\x60|[\p{L}\p{N}_][\p{L}\p{N}_.-]*(?:~[^~]*~)?)`;
   const nodes = new Map<string, MNode & { members: string[]; kind?: string }>();
   const edges: NonNullable<DiagramSpec['edges']> = [];
   const groups: MGroup[] = [];
@@ -513,8 +521,8 @@ function specFromMermaidClass(lines: string[], title: string | undefined): Diagr
   };
   const member = (n: { members: string[]; kind?: string }, raw: string) => {
     const kind = /^<<\s*(.+?)\s*>>$/.exec(raw.trim());
-    // (static $ and abstract * marks dropped)
-    const m = cleanText(raw.trim().replace(/[$*]$/, ''));
+    // (static $ and abstract * marks dropped; List~int~ is List<int>)
+    const m = cleanText(raw.trim().replace(/[$*]$/, '')).replace(/~([^~]*)~/g, '<$1>');
     if (kind) n.kind = kind[1];
     else if (m) n.members.push(m);
   };
@@ -536,12 +544,13 @@ function specFromMermaidClass(lines: string[], title: string | undefined): Diagr
       direction = /LR|RL/i.test(dir[1]) ? 'right' : 'down';
       continue;
     }
-    // class A["Label"] { ... } / class A~T~ / class A
-    const cls = new RegExp(`^class\\s+(${ID})(?:\\s*\\[\\s*"([^"]*)"\\s*\\])?\\s*(\\{)?\\s*$`, 'u').exec(stmt);
-    if (cls) {
+    // class A["Label"] { ... } / class A~T~ / class A, its members on the line too: class A { +x }
+    const cls = new RegExp(`^class\\s+(${ID})(?:\\s*\\[\\s*"([^"]*)"\\s*\\])?\\s*(\\{)?\\s*(.*?)\\s*(\\})?$`, 'u').exec(stmt);
+    if (cls && (cls[3] || !cls[4])) {
       const n = touch(cls[1]);
       if (cls[2]) n.text = clip(cleanText(cls[2]), 200);
-      if (cls[3]) inside = n;
+      if (cls[4]) for (const part of cls[4].split(/;|,(?![^(]*\))/)) if (part.trim()) member(n, part);
+      if (cls[3] && !cls[5]) inside = n;
       continue;
     }
     const ns = /^namespace\s+(\S+)\s*\{$/.exec(stmt);
@@ -609,8 +618,8 @@ function specFromMermaidClass(lines: string[], title: string | undefined): Diagr
     direction,
     nodes: [...nodes.values()].map((n) => {
       const role = styles.role(n.id);
-      const parts = [...(n.kind ? [`«${n.kind}»`] : []), ...(n.members.length ? [n.members.join(', ')] : []), ...(n.note ? [n.note] : [])];
-      const note = clip(parts.join(' '), 300);
+      const parts = [[...(n.kind ? [`«${n.kind}»`] : []), ...(n.members.length ? [n.members.join(', ')] : [])].join(' '), ...(n.note ? [n.note] : [])].filter(Boolean);
+      const note = clip(parts.join('; '), 300);
       return { id: clip(n.id, 80), ...(n.text && n.text !== n.id ? { text: n.text } : {}), ...(note ? { note } : {}), ...(role ? { role } : {}), ...(n.group ? { group: n.group } : {}) };
     }),
     edges,
