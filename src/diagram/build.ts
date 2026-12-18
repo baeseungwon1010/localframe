@@ -397,6 +397,84 @@ export function buildDiagram(input: unknown): Built {
       list.forEach((x, k) => spread.set(x.key, Math.round(((k + 1) / (list.length + 1)) * 1000) / 1000));
     }
   }
+  // edges that jog across the same gap between two steps each get a lane of their own, or their
+  // runs lie on one line and read as one edge (edges fanning out of one start share theirs: a trunk)
+  const lanes = new Map<number, number>(); // edge → elbowAt
+  {
+    const pos = (id: string, at: number | undefined) => {
+      const n = doc.get(nodeIds.get(id)!)!;
+      return across ? n.y + n.height * (at ?? 0.5) : n.x + n.width * (at ?? 0.5);
+    };
+    // along the flow: where an edge's stubs end (it jogs between), and the part of that clear of
+    // the frames of groups only one end is in
+    const ELBOW_STUB = 20;
+    const frameOf = (id: string) => {
+      const g = d.nodes.find((n) => n.id === id)!.group;
+      // (the frames go into the scene later: they're looked up where they wait)
+      return g ? behind.find((n) => n.id === groupIds.get(g)) : undefined;
+    };
+    const flowSpan = (i: number) => {
+      const e = d.edges[i];
+      const a = doc.get(nodeIds.get(e.from)!)!;
+      const b = doc.get(nodeIds.get(e.to)!)!;
+      const from = across ? a.x + a.width + ELBOW_STUB : a.y + a.height + ELBOW_STUB;
+      const to = across ? b.x - ELBOW_STUB : b.y - ELBOW_STUB;
+      const fa = frameOf(e.from);
+      const fb = frameOf(e.to);
+      const safeFrom = fa && fa !== fb ? Math.max(from, (across ? fa.x + fa.width : fa.y + fa.height) + 8) : from;
+      const safeTo = fb && fb !== fa ? Math.min(to, (across ? fb.x : fb.y) - 8) : to;
+      return { from, to, safeFrom, safeTo };
+    };
+    type Unit = { edges: number[]; lo: number; hi: number; dir: number; start: number };
+    const gaps = new Map<string, Unit[]>();
+    d.edges.forEach((e, i) => {
+      const la = layer.get(e.from)!;
+      const lb = layer.get(e.to)!;
+      if (back.has(i) || lb !== la + 1) return;
+      const sx = pos(e.from, spread.get(`${i}:a`));
+      const ex = pos(e.to, spread.get(`${i}:b`));
+      if (Math.abs(sx - ex) < 1) return;
+      const units = gaps.get(`${la}`) ?? [];
+      gaps.set(`${la}`, units);
+      const key = spread.has(`${i}:a`) ? -1 : units.findIndex((u) => d.edges[u.edges[0]].from === e.from && !spread.has(`${u.edges[0]}:a`));
+      if (key >= 0) {
+        const u = units[key];
+        u.edges.push(i);
+        u.lo = Math.min(u.lo, sx, ex);
+        u.hi = Math.max(u.hi, sx, ex);
+      } else units.push({ edges: [i], lo: Math.min(sx, ex), hi: Math.max(sx, ex), dir: Math.sign(ex - sx), start: sx });
+    });
+    for (const units of gaps.values()) {
+      // runs that overlap, gathered
+      const sorted = [...units].sort((p, q) => p.lo - q.lo);
+      const clusters: Unit[][] = [];
+      for (const u of sorted) {
+        const last = clusters[clusters.length - 1];
+        if (last && u.lo < Math.max(...last.map((x) => x.hi)) - 1) last.push(u);
+        else clusters.push([u]);
+      }
+      for (const c of clusters) {
+        if (c.length < 2) continue;
+        // runs going one way turn first from the far end, so they don't cross each other's drops
+        c.sort((p, q) => (p.dir !== q.dir ? q.dir - p.dir : p.dir > 0 ? q.start - p.start : p.start - q.start));
+          // the lanes share the gap between the two steps, short of any group frame in it (a lane
+        // inside a frame's margin reads as running along the frame)
+        const edges = c.flatMap((u) => u.edges);
+        const span = edges.map((i) => flowSpan(i));
+        const lo = Math.max(...span.map((r) => r.safeFrom));
+        const hi = Math.min(...span.map((r) => r.safeTo));
+        const [from, to] = hi - lo >= 12 * (c.length + 1) ? [lo, hi] : [Math.max(...span.map((r) => r.from)), Math.min(...span.map((r) => r.to))];
+        c.forEach((u, k) => {
+          const at = from + ((to - from) * (k + 1)) / (c.length + 1);
+          for (const i of u.edges) {
+            const r = flowSpan(i);
+            lanes.set(i, Math.round(Math.min(1, Math.max(0, (at - r.from) / (r.to - r.from))) * 1000) / 1000);
+          }
+        });
+      }
+    }
+  }
+
   // the groups' titles aren't in yet, but edges go round them all the same: a stand-in for each
   // while they're routed (words aren't something to route round in the app)
   // (from just outside the frame's side, so a way past runs clear of the frame, not along it)
@@ -424,6 +502,7 @@ export function buildDiagram(input: unknown): Built {
       arrowStart: e.arrow === 'both',
       arrowEnd: e.arrow !== 'none',
       elbow: true,
+      ...(lanes.has(i) ? { elbowAt: lanes.get(i) } : {}),
       startBind: { nodeId: a.id, anchor: sa, ...(atA !== undefined ? { at: atA } : {}) },
       endBind: { nodeId: b.id, anchor: sb, ...(atB !== undefined ? { at: atB } : {}) },
       ...(e.label ? { label: textStyle(e.label, TYPE.edge.size, TYPE.edge.weight, { autoResize: 'width' }), labelColor: '#3C4043' } : {}),

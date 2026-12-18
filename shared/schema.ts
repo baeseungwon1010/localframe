@@ -449,6 +449,8 @@ export const SceneNodeSchema = z
     /** Connector drawn with right-angle bends; `route` holds the bends in the line's own coordinates. */
     elbow: z.boolean().optional(),
     route: z.array(z.object({ x: finite, y: finite }).strict()).max(8).optional(),
+    /** Where an elbow's middle run sits between its two ends (0 to 1; the middle if left out). */
+    elbowAt: z.number().min(0).max(1).optional(),
     text: TextStyleSchema.optional(),
     vector: VectorSchema.optional(),
     booleanOp: z.enum(BOOLEAN_OPS).optional(),

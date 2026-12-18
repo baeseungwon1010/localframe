@@ -108,17 +108,17 @@ function freeDir(from: Point, toward: Point): Point {
  * Right-angle path from a to b, leaving a along `da` and arriving at b from `db` (both point
  * outward from their end). Returns the points between a and b.
  */
-export function elbowRoute(a: Point, da: Point, padA: number, b: Point, db: Point, padB: number): Point[] {
+export function elbowRoute(a: Point, da: Point, padA: number, b: Point, db: Point, padB: number, at = 0.5): Point[] {
   const s = { x: a.x + da.x * padA, y: a.y + da.y * padA };
   const e = { x: b.x + db.x * padB, y: b.y + db.y * padB };
   const hA = da.x !== 0;
   const hB = db.x !== 0;
   let mid: Point[];
   if (hA && hB) {
-    const mx = (s.x + e.x) / 2;
+    const mx = s.x + (e.x - s.x) * at;
     mid = [{ x: mx, y: s.y }, { x: mx, y: e.y }];
   } else if (!hA && !hB) {
-    const my = (s.y + e.y) / 2;
+    const my = s.y + (e.y - s.y) * at;
     mid = [{ x: s.x, y: my }, { x: e.x, y: my }];
   } else if (hA) mid = [{ x: e.x, y: s.y }];
   else mid = [{ x: s.x, y: e.y }];
@@ -166,7 +166,7 @@ const shrink = (r: Rect, d: number): Rect => ({ x: r.x + d, y: r.y + d, width: M
  * way (the connected shapes included), else the simple one after all.
  */
 function elbowAvoiding(doc: SceneDoc, line: SceneNode, ends: Binding[], a: Point, da: Point, padA: number, b: Point, db: Point, padB: number): Point[] {
-  const simple = elbowRoute(a, da, padA, b, db, padB);
+  const simple = elbowRoute(a, da, padA, b, db, padB, line.elbowAt);
   const bound = new Set(ends.map((e) => e.nodeId));
   // a shape around a connected one (a backdrop, a group's frame) is crossed, not gone round:
   // as an obstacle it would leave no way in at all
