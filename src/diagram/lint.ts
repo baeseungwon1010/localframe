@@ -121,6 +121,26 @@ export function lintDiagram(b: Built): { issues: Issue[]; size: { width: number;
       }
     }
   });
+  // an edge run along a group's dashed side, close by, reads as part of the frame
+  b.ids.edges.forEach((_, i) => {
+    const e = d.edges[i];
+    const p = paths[i];
+    for (const [g, f] of frames) {
+      const hugs = p.slice(1).some((q, k) => {
+        const a = p[k];
+        const level = Math.abs(a.y - q.y) < 0.5;
+        const [lo, hi] = level ? [Math.min(a.x, q.x), Math.max(a.x, q.x)] : [Math.min(a.y, q.y), Math.max(a.y, q.y)];
+        const [sLo, sHi] = level ? [f.x, f.x + f.width] : [f.y, f.y + f.height];
+        const sides = level ? [f.y, f.y + f.height] : [f.x, f.x + f.width];
+        const at = level ? a.y : a.x;
+        return Math.min(hi, sHi) - Math.max(lo, sLo) >= 60 && sides.some((s) => Math.abs(at - s) < 6);
+      });
+      if (hugs) {
+        issues.push({ level: 'warn', code: 'edge-along-frame', message: `The edge ${e.from} → ${e.to} runs along the side of group "${g}", so it reads as part of the frame. Reorder the nodes or groups, or report it: the builder keeps edges off frames.`, at: e.from });
+        break;
+      }
+    }
+  });
   // an edge drawn over a group's title hides the name of the group
   const titles = frames.flatMap(([g, frame]) => {
     const t = all.find((n) => n.type === 'TEXT' && n.parentId === null && n.x >= frame.x && n.x < frame.x + 40 && n.y >= frame.y && n.y < frame.y + 30);
