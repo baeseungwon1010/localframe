@@ -83,11 +83,57 @@ export type Diagram = {
 /** "a -> b: label", with -> (arrow), --> (dashed arrow), <-> (both ways) or -- (no arrow). */
 const EDGE = /^(.+?)\s*(<->|-->|->|--)\s*(.+?)(?:\s*:\s*(.*))?$/;
 
+/** The keys each part of a spec takes, and words people (and AIs) reach for in their place. */
+const KEYS: Record<string, { keys: string[]; like: Record<string, string> }> = {
+  spec: { keys: ['title', 'subtitle', 'direction', 'nodes', 'edges', 'groups'], like: { name: 'title', layout: 'direction', rankdir: 'direction', links: 'edges', connections: 'edges', boxes: 'nodes', clusters: 'groups', subgraphs: 'groups' } },
+  node: { keys: ['id', 'text', 'note', 'shape', 'role', 'group'], like: { label: 'text', name: 'text', title: 'text', description: 'note', subtitle: 'note', type: 'shape', kind: 'shape', color: 'role', style: 'role', parent: 'group', cluster: 'group' } },
+  edge: { keys: ['from', 'to', 'label', 'style', 'arrow'], like: { source: 'from', target: 'to', text: 'label', name: 'label', dashed: 'style', type: 'style' } },
+  group: { keys: ['id', 'title', 'nodes', 'role', 'in'], like: { text: 'title', label: 'title', name: 'title', children: 'nodes', members: 'nodes', parent: 'in', color: 'role' } },
+};
+
+type Issue = { code: string; path: PropertyKey[]; message: string; keys?: string[]; values?: unknown[]; errors?: Issue[][]; expected?: string };
+
+/** One line per problem, saying what to write instead where it can. */
+function explain(issues: Issue[], input: unknown, base: PropertyKey[] = []): string[] {
+  const at = (path: PropertyKey[]) => path.reduce<unknown>((v, k) => (v && typeof v === 'object' ? (v as Record<PropertyKey, unknown>)[k] : undefined), input);
+  const part = (path: PropertyKey[]) => {
+    const top = path[0];
+    if (path.length <= 1 && top === undefined) return 'spec';
+    return top === 'nodes' ? 'node' : top === 'edges' ? 'edge' : top === 'groups' ? 'group' : 'spec';
+  };
+  const out: string[] = [];
+  for (const i of issues) {
+    const path = [...base, ...i.path];
+    const where = path.join('.') || 'spec';
+    if (i.code === 'invalid_union' && i.errors?.length) {
+      // (a node or an edge is a string or an object: report the problems of the one that was written)
+      const written = typeof at(path) === 'string' ? 'string' : 'object';
+      const branch = i.errors.find((e) => !e.some((x) => x.code === 'invalid_type' && x.path.length === 0 && x.expected !== written)) ?? i.errors[i.errors.length - 1];
+      out.push(...explain(branch, input, path));
+      continue;
+    }
+    if (i.code === 'unrecognized_keys' && i.keys) {
+      const k = KEYS[part(path)];
+      for (const key of i.keys) {
+        const instead = k?.like[key.toLowerCase()];
+        out.push(`${where}: unknown key "${key}"${instead ? ` (did you mean "${instead}"?)` : ''}${k ? `; a ${part(path)} takes ${k.keys.join(', ')}` : ''}`);
+      }
+      continue;
+    }
+    if (i.code === 'invalid_value' && i.values) {
+      out.push(`${where}: "${String(at(path))}" isn't one of ${i.values.map((v) => `"${String(v)}"`).join(', ')}`);
+      continue;
+    }
+    out.push(`${where}: ${i.message}`);
+  }
+  return out;
+}
+
 /** Checks a spec and spells out its shorthands. Throws an Error naming every problem found. */
 export function readSpec(input: unknown): Diagram {
   const parsed = DiagramSpecSchema.safeParse(input);
   if (!parsed.success) {
-    throw new Error(parsed.error.issues.slice(0, 8).map((i) => `${i.path.join('.') || 'spec'}: ${i.message}`).join('\n'));
+    throw new Error(explain(parsed.error.issues as unknown as Issue[], input).slice(0, 8).join('\n'));
   }
   const spec = parsed.data;
   const problems: string[] = [];

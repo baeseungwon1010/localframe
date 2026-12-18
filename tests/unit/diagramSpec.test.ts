@@ -559,3 +559,26 @@ describe("a decision's answers that pass steps on their way", () => {
     expect(lintDiagram(b).issues.map((i) => i.code)).not.toContain('crossings');
   });
 });
+
+describe('a spec with mistakes', () => {
+  const problems = (spec: unknown) => {
+    try {
+      readSpec(spec);
+      return '';
+    } catch (e) {
+      return (e as Error).message;
+    }
+  };
+  it('names the key meant for a word that is close to it', () => {
+    const msg = problems({ nodes: ['a'], groups: [{ id: 'g', text: 'G' }] });
+    expect(msg).toContain('groups.0: unknown key "text" (did you mean "title"?)');
+  });
+  it('lists the values a field takes, inside a node written as an object', () => {
+    const msg = problems({ nodes: [{ id: 'a', role: 'accent' }] });
+    expect(msg).toContain('nodes.0.role: "accent" isn\'t one of');
+    expect(msg).toContain('"primary"');
+  });
+  it('reports an edge object by its own keys', () => {
+    expect(problems({ nodes: ['a', 'b'], edges: [{ source: 'a', to: 'b' }] })).toContain('did you mean "from"?');
+  });
+});
