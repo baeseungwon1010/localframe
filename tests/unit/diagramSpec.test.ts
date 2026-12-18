@@ -658,3 +658,18 @@ describe('a box caught between two frames', () => {
     expect(codes).not.toContain('group-overlap');
   });
 });
+
+describe('edges after the clean-up passes', () => {
+  const load = (f: string) => buildDiagram(JSON.parse(readFileSync(join(__dirname, `../fixtures/${f}`), 'utf8')));
+  it('keep their corners: every stretch runs straight across or straight down', () => {
+    const b = load('fuzz-slant.json');
+    for (const l of b.doc.all()) {
+      if (l.type !== 'LINE') continue;
+      const pts = linePoints(l).map((p) => apply(b.doc.world(l.id), p));
+      for (let k = 1; k < pts.length; k++) expect(Math.min(Math.abs(pts[k].x - pts[k - 1].x), Math.abs(pts[k].y - pts[k - 1].y))).toBeLessThan(0.5);
+    }
+  });
+  it('step aside of a decision a bend would cut through', () => {
+    expect(lintDiagram(load('fuzz-through2.json')).issues.map((i) => i.code)).not.toContain('edge-through-box');
+  });
+});

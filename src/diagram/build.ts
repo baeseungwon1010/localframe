@@ -1470,50 +1470,51 @@ export function buildWith(input: unknown, roundSkips: boolean, keepStraight = tr
         const seg = { x: Math.min(p.x, q.x) - 1, y: Math.min(p.y, q.y) - 1, width: Math.abs(p.x - q.x) + 2, height: Math.abs(p.y - q.y) + 2 };
         return [...rects.values()].some((b) => !skip.includes(b) && area(seg, { x: b.x + 3, y: b.y + 3, width: b.width - 6, height: b.height - 6 }) > 0) || (words && titles.some((t) => area(seg, t) > 0));
       });
-    // (x along the run's cross axis: going down the runs are upright, and it's x that moves)
-    const X = across ? 'y' : 'x';
-    const Y = across ? 'x' : 'y';
     d.edges.forEach((e, i) => {
       const id = edgeIds[i];
       const ends = [rects.get(e.from)!, rects.get(e.to)!];
       let pts = linePoints(doc.get(id)!).map((p) => apply(doc.world(id), p));
-      for (let guard = 0; guard < 4 && cuts(pts, ends); guard++) {
-        const j = pts.slice(1).findIndex((q, k) => {
-          const p = pts[k];
-          if (Math.abs(p[X] - q[X]) > 0.5) return false;
-          return cuts([p, q], ends);
-        });
-        if (j < 0) return;
+      // (each stretch that cuts through is tried, both ways round, till one leaves nothing cut)
+      const tries = (j: number): Point[][] => {
         const [p, q] = [pts[j], pts[j + 1]];
+        // (X: the coordinate the stretch keeps, and moves by; Y: the one it runs along)
+        const X = Math.abs(p.x - q.x) < 0.5 ? 'x' : Math.abs(p.y - q.y) < 0.5 ? 'y' : null;
+        if (!X) return [];
+        const Y = X === 'x' ? 'y' : 'x';
         const s = Math.sign(q[Y] - p[Y]) || 1;
         const lo = Math.min(p[Y], q[Y]);
         const hi = Math.max(p[Y], q[Y]);
-        const hit = [...rects.values()].find((b) => !ends.includes(b) && area({ x: Math.min(p.x, q.x) - 1, y: Math.min(p.y, q.y) - 1, width: Math.abs(p.x - q.x) + 2, height: Math.abs(p.y - q.y) + 2 }, { x: b.x + 3, y: b.y + 3, width: b.width - 6, height: b.height - 6 }) > 0)!;
-        const bLo = across ? hit.y : hit.x;
-        const bHi = across ? hit.y + hit.height : hit.x + hit.width;
+        const seg = { x: Math.min(p.x, q.x) - 1, y: Math.min(p.y, q.y) - 1, width: Math.abs(p.x - q.x) + 2, height: Math.abs(p.y - q.y) + 2 };
+        const hit = [...rects.values()].find((b) => !ends.includes(b) && area(seg, { x: b.x + 3, y: b.y + 3, width: b.width - 6, height: b.height - 6 }) > 0)!;
+        const bLo = hit[X];
+        const bHi = hit[X] + (X === 'x' ? hit.width : hit.height);
         // (clear of a frame's side too, or the run reads as part of it: past it, outside)
+        const sides = X === (across ? 'y' : 'x') ? frameSides : [];
         const clear = (x: number, out: number) => {
           for (let k = 0; k < 4; k++) {
-            const side = frameSides.find((f) => Math.abs(f - x) < 12);
+            const side = sides.find((f) => Math.abs(f - x) < 12);
             if (side === undefined) break;
             x = side + out * 16;
           }
           return x;
         };
         const options = [clear(bLo - SIDE, -1), clear(bHi + SIDE, 1)].sort((a, b) => Math.abs(a - p[X]) - Math.abs(b - p[X]));
-        const pt = (x: number, y: number) => (across ? { x: y, y: x } : { x, y });
-        let done = false;
-        for (const x of options) {
+        const pt = (x: number, y: number) => (X === 'x' ? { x, y } : { x: y, y: x });
+        // (the stubs stay short of the run's own length)
+        if ((j === 0 || j + 2 === pts.length) && hi - lo < STUB * 2 + 8) return [];
+        return options.map((x) => {
           const head = j === 0 ? [p, pt(p[X], p[Y] + s * STUB), pt(x, p[Y] + s * STUB)] : [...pts.slice(0, j), pt(x, p[Y])];
           const tail = j + 2 === pts.length ? [pt(x, q[Y] - s * STUB), pt(q[X], q[Y] - s * STUB), q] : [pt(x, q[Y]), ...pts.slice(j + 2)];
-          const trial = [...head, ...tail];
-          // (the stubs stay short of the run's own length)
-          if (hi - lo < STUB * 2 + 8 || cuts(trial, ends, true)) continue;
-          pts = trial;
-          done = true;
-          break;
-        }
-        if (!done) return;
+          return [...head, ...tail];
+        });
+      };
+      for (let guard = 0; guard < 4 && cuts(pts, ends); guard++) {
+        const cutting = pts.slice(1).flatMap((q, k) => (cuts([pts[k], q], ends) ? [k] : []));
+        // (and no group title it didn't already cross)
+        const overTitles = (path: Point[]) => titles.filter((t) => path.slice(1).some((q, k) => area({ x: Math.min(path[k].x, q.x) - 1, y: Math.min(path[k].y, q.y) - 1, width: Math.abs(path[k].x - q.x) + 2, height: Math.abs(path[k].y - q.y) + 2 }, t) > 0)).length;
+        const next = cutting.flatMap(tries).find((trial) => !cuts(trial, ends) && overTitles(trial) <= overTitles(pts));
+        if (!next) return;
+        pts = next;
       }
       // (written back for every edge: a point on a straight line goes, and so does one where the
       // edge doubles back on itself a little, drawing a stretch twice; one where it doubles back past
@@ -1521,11 +1522,16 @@ export function buildWith(input: unknown, roundSkips: boolean, keepStraight = tr
       if (!cuts(pts, ends)) {
         const line = doc.get(id)!;
         const inv = invert(doc.world(id));
-        const inner = pts.slice(1, -1).filter((w, k) => {
-          const [a, b] = [pts[k], pts[k + 2]];
+        // (each point against the last one kept, so two points nearly on top of each other don't
+        // both go and take the corner with them)
+        const kept: Point[] = [pts[0]];
+        pts.slice(1, -1).forEach((w, k) => {
+          const [a, b] = [kept[kept.length - 1], pts[k + 2]];
+          if (Math.hypot(w.x - a.x, w.y - a.y) < 0.5) return;
           const axis = Math.abs(a.x - w.x) < 0.5 && Math.abs(b.x - w.x) < 0.5 ? 'y' : Math.abs(a.y - w.y) < 0.5 && Math.abs(b.y - w.y) < 0.5 ? 'x' : null;
-          return !axis || Math.sign(w[axis] - a[axis]) !== Math.sign(b[axis] - a[axis]);
+          if (!axis || Math.sign(w[axis] - a[axis]) !== Math.sign(b[axis] - a[axis])) kept.push(w);
         });
+        const inner = kept.slice(1);
         doc.set({ ...line, route: inner.map((w) => { const l = apply(inv, w); return { x: Math.round(l.x * 100) / 100, y: Math.round(l.y * 100) / 100 }; }) });
       }
     });
