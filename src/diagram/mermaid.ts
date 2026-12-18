@@ -14,7 +14,7 @@ const HEADER = /^(?:flowchart|graph)(?:\s+(TB|TD|BT|LR|RL))?\s*;?\s*$/i;
 /** Whether text looks like a Mermaid flowchart (its first real line is the header). */
 export function isMermaid(text: string): boolean {
   const first = meaningfulLines(text)[0];
-  return !!first && (HEADER.test(first) || STATE_HEADER.test(first));
+  return !!first && (HEADER.test(first) || STATE_HEADER.test(first) || ER_HEADER.test(first));
 }
 
 /** The spec a Mermaid flowchart says. Throws an Error naming the line it can't read. */
@@ -23,8 +23,9 @@ export function specFromMermaid(text: string): DiagramSpec {
   // front matter's title, if there is one, is the diagram's
   const title = /^\s*---\n[\s\S]*?^title:\s*["']?(.+?)["']?\s*$[\s\S]*?\n---\n/m.exec(text.replace(/\r/g, ''))?.[1];
   if (STATE_HEADER.test(lines[0] ?? '')) return specFromMermaidState(lines, title);
+  if (ER_HEADER.test(lines[0] ?? '')) return specFromMermaidER(lines, title);
   const head = HEADER.exec(lines[0] ?? '');
-  if (!head) throw new Error('Not a Mermaid flowchart: it should start with "flowchart TD" or "flowchart LR" (or "stateDiagram-v2").');
+  if (!head) throw new Error('Not a Mermaid flowchart: it should start with "flowchart TD" or "flowchart LR" (or "stateDiagram-v2", "erDiagram").');
   const dir = (head[1] ?? 'TD').toUpperCase();
 
   const nodes = new Map<string, MNode>();
@@ -377,6 +378,85 @@ function roleFromFill(fill: string): Role | undefined {
   if (hue < 170) return 'ok';
   if (hue < 255) return 'primary';
   return 'external';
+}
+
+const ER_HEADER = /^erDiagram\s*;?\s*$/i;
+
+// how many, at one end of a relationship: Mermaid's crow's feet, read from either side
+const ER_ENDS: Record<string, string> = { '||': '1', '|o': '0..1', 'o|': '0..1', '}|': '1..*', '|{': '1..*', '}o': '0..*', 'o{': '0..*' };
+
+/**
+ * A Mermaid ER diagram: each entity a box, its attributes (keys marked) as its note; each
+ * relationship an edge with its name and how many on each side ("places (1 to 0..*)"), dashed
+ * where it isn't identifying.
+ */
+function specFromMermaidER(lines: string[], title: string | undefined): DiagramSpec {
+  const ID = String.raw`[\p{L}\p{N}_][\p{L}\p{N}_-]*`;
+  const nodes = new Map<string, MNode & { attrs: string[] }>();
+  const edges: NonNullable<DiagramSpec['edges']> = [];
+  let direction: 'right' | 'down' = 'down';
+  const styles = new Styles();
+  const touch = (raw: string) => {
+    const m = new RegExp(`^(${ID})(?:\\s*\\[\\s*"?([^"\\]]*)"?\\s*\\])?$`, 'u').exec(raw.trim());
+    const id = m ? m[1] : raw.trim().replace(/^"|"$/g, '');
+    const n = nodes.get(id) ?? { id, attrs: [] };
+    if (m?.[2]) n.text = clip(cleanText(m[2]), 200);
+    nodes.set(id, n);
+    return n;
+  };
+  let inside: (MNode & { attrs: string[] }) | null = null;
+  for (const line of lines.slice(1)) {
+    for (const m of line.matchAll(/([\p{L}\p{N}_][\p{L}\p{N}_-]*):::([\w-]+)/gu)) styles.tag(m[1], m[2]);
+    const stmt = line.replace(/:::[\w-]+/g, '').trim();
+    if (inside) {
+      if (stmt === '}') {
+        inside = null;
+        continue;
+      }
+      // type name [PK, FK] ["comment"]
+      const a = /^(\S+)\s+(\S+)(?:\s+((?:PK|FK|UK)(?:\s*,\s*(?:PK|FK|UK))*))?/i.exec(stmt);
+      if (a) inside.attrs.push(a[3] ? `${a[2]} (${a[3].replace(/\s+/g, '')})` : a[2]);
+      continue;
+    }
+    if (styles.read(stmt)) continue;
+    const dir = /^direction\s+(TB|TD|BT|LR|RL)$/i.exec(stmt);
+    if (dir) {
+      direction = /LR|RL/i.test(dir[1]) ? 'right' : 'down';
+      continue;
+    }
+    const open = new RegExp(`^(${ID}(?:\\s*\\[[^\\]]*\\])?)\\s*\\{\\s*$`, 'u').exec(stmt);
+    if (open) {
+      inside = touch(open[1]);
+      continue;
+    }
+    // A ||--o{ B : "label"
+    const rel = new RegExp(`^(${ID}(?:\\s*\\[[^\\]]*\\])?)\\s*([|}o]{2})(--|\\.\\.)([|{o]{2})\\s*(${ID}(?:\\s*\\[[^\\]]*\\])?)\\s*(?::\\s*(.*))?$`, 'u').exec(stmt);
+    if (rel) {
+      const [a, b] = [touch(rel[1]), touch(rel[5])];
+      const [ma, mb] = [ER_ENDS[rel[2]], ER_ENDS[rel[4]]];
+      const name = rel[6] ? cleanText(rel[6]) : '';
+      const many = ma && mb ? `${ma} to ${mb}` : '';
+      const label = clip(name && many ? `${name} (${many})` : name || many, 80);
+      edges.push({ from: a.id, to: b.id, ...(label ? { label } : {}), ...(rel[3] === '..' ? { style: 'dashed' as const } : {}), arrow: 'none' });
+      continue;
+    }
+    if (new RegExp(`^${ID}(?:\\s*\\[[^\\]]*\\])?$`, 'u').test(stmt)) {
+      touch(stmt);
+      continue;
+    }
+    throw new Error(`Can't read this line of the ER diagram: ${stmt}`);
+  }
+  if (!nodes.size) throw new Error('The ER diagram has no entities.');
+  return {
+    ...(title ? { title: clip(title, 120) } : {}),
+    direction,
+    nodes: [...nodes.values()].map((n) => {
+      const role = styles.role(n.id);
+      const note = n.attrs.length ? clip(n.attrs.join(', '), 300) : '';
+      return { id: clip(n.id, 80), ...(n.text && n.text !== n.id ? { text: n.text } : {}), ...(note ? { note } : {}), ...(role ? { role } : {}) };
+    }),
+    edges,
+  };
 }
 
 /** Lines with comments, front matter and blanks taken out. */

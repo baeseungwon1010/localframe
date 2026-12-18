@@ -51,6 +51,9 @@ An AI in a chat (with no tools to run) can still hand over a finished diagram:
   A state diagram (`stateDiagram-v2`) reads too: states and transitions with their words, `[*]` as
   Start and End, a composite state as a group, `<<choice>>` as a bare branch point, descriptions and notes
   as a state's note.
+  An ER diagram (`erDiagram`) reads too: each entity a box with its attributes (keys marked) as its
+  note, each relationship a line with its name and how many on each end (`places (1 to 0..*)`),
+  dashed where it isn't identifying.
 
 - **Back from a board.** In the editor, *Copy as diagram spec* (right-click, or the command
   palette) copies the selection, or the whole page, as a spec: its boxes, connectors, groups and

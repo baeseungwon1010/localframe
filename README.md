@@ -316,14 +316,14 @@ Groups that hand work back and forth become swimlanes:
 
 The web app draws specs too: a `#/diagram/<spec>` link opens one (the spec stays in the link and
 never reaches a server), and a spec pasted on the file list or imported as a `.json` opens as a
-board. So does a Mermaid flowchart or state diagram, pasted or imported as a `.mmd`: an existing chart, redrawn.
+board. So does a Mermaid flowchart, state or ER diagram, pasted or imported as a `.mmd`: an existing chart, redrawn.
 And back: *Copy as diagram spec* in the editor turns a board (edits and all) into a spec to hand
 to an AI, so it can change a diagram rather than start over.
 
 The site publishes the guide as `llms.txt`, so an AI in a chat can write such a link.
 
 **For AI apps (MCP).** `scripts/mcp.ts` is an MCP server with four tools: `diagram_guide` (the
-guide), `diagram_render` (a spec, or a Mermaid flowchart or state diagram, in; a picture at reading size, the lint
+guide), `diagram_render` (a spec, or a Mermaid flowchart, state or ER diagram, in; a picture at reading size, the lint
 and a link out), `diagram_save` (writes the `.localframe.json` and a PNG) and `diagram_read` (a
 saved `.localframe.json` back as a spec, to change it). It runs on your machine and sends nothing
 anywhere. Claude Code picks it up from `.mcp.json` when opened in this repository. Pictures need a

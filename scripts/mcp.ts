@@ -46,7 +46,7 @@ const specSchema = z.toJSONSchema(DiagramSpecSchema);
 const mermaidSchema = {
   type: 'string',
   description:
-    'Instead of a spec: a Mermaid flowchart ("flowchart TD" / "graph LR") or state diagram ("stateDiagram-v2"), read as the spec it says. For a chart that already exists; a spec says more (roles, notes).',
+    'Instead of a spec: a Mermaid flowchart ("flowchart TD" / "graph LR") state diagram ("stateDiagram-v2") or ER diagram ("erDiagram"), read as the spec it says. For a chart that already exists; a spec says more (roles, notes).',
 };
 delete (specSchema as { $schema?: string }).$schema;
 

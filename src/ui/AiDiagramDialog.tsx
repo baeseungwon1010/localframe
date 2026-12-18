@@ -83,7 +83,7 @@ export function AiDiagramDialog({ onClose }: { onClose: () => void }) {
           </div>
         </section>
 
-        <p className="field-caption">{t('Got a diagram description, or a Mermaid flowchart or state diagram, already? Paste it on the file list (Ctrl+V) or import the file.')}</p>
+        <p className="field-caption">{t('Got a diagram description, or a Mermaid flowchart, state or ER diagram, already? Paste it on the file list (Ctrl+V) or import the file.')}</p>
         <div className="dialog-actions">
           <button type="button" className="btn secondary" onClick={onClose}>
             {t('Close')}

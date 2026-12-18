@@ -215,3 +215,24 @@ describe('Mermaid flowcharts', () => {
     expect(spec.nodes[0]).toEqual({ id: 'A', note: 'waiting here' });
   });
 });
+
+describe('Mermaid ER diagrams', () => {
+  const src = `erDiagram
+    CUSTOMER ||--o{ ORDER : places
+    CUSTOMER }o..o{ COUPON : uses
+    ORDER {
+        int id PK
+        int customer_id FK
+        date placed_at
+    }`;
+  it('reads entities, their attributes and the relationships with how many on each end', () => {
+    expect(isMermaid(src)).toBe(true);
+    const spec = specFromMermaid(src);
+    const nodes = spec.nodes.map((n) => (typeof n === 'string' ? { id: n, note: undefined } : n));
+    expect(nodes.map((n) => n.id)).toEqual(['CUSTOMER', 'ORDER', 'COUPON']);
+    expect(nodes.find((n) => n.id === 'ORDER')!.note).toBe('id (PK), customer_id (FK), placed_at');
+    expect(spec.edges![0]).toMatchObject({ from: 'CUSTOMER', to: 'ORDER', label: 'places (1 to 0..*)', arrow: 'none' });
+    expect(spec.edges![1]).toMatchObject({ label: 'uses (0..* to 0..*)', style: 'dashed' });
+    expect(() => buildDiagram(spec)).not.toThrow();
+  });
+});
