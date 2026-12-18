@@ -714,8 +714,9 @@ describe("a decision's answer to a box just off its middle", () => {
     const text = readFileSync(join(__dirname, '../fixtures/diagrams/j-release.mmd'), 'utf8');
     const b = buildDiagram(specFromMermaid(text));
     const yes = [...b.doc.all()].find((n) => n.type === 'LINE' && n.name === 'Approved? → Production')!;
-    const xs = linePoints(yes).map((p) => apply(b.doc.world(yes.id), p).x);
-    // (always onward: no stretch going back)
-    expect(xs.every((x, k) => k === 0 || x >= xs[k - 1] - 0.5)).toBe(true);
+    const pts = linePoints(yes).map((p) => apply(b.doc.world(yes.id), p));
+    // (always onward and one way down: no stretch going back)
+    expect(pts.every((p, k) => k === 0 || p.x >= pts[k - 1].x - 0.5)).toBe(true);
+    expect(pts.every((p, k) => k === 0 || p.y >= pts[k - 1].y - 0.5)).toBe(true);
   });
 });
