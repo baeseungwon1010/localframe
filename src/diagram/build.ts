@@ -885,7 +885,7 @@ function buildWith(input: unknown, roundSkips: boolean): { built: Built; skips: 
           // (boxes it's already past don't count, nor ones level with either end: the way out
           // to the run crosses their row, and they'd have it cut through them)
           if (!level || sign * (edge(b) - at) <= 1 - ELBOW_LANE) continue;
-          const atEnd = [pts[0], pts[pts.length - 1]].some((w) => (alongX ? w.y >= b.y && w.y <= b.y + b.height : w.x >= b.x && w.x <= b.x + b.width));
+          const atEnd = [pts[0], pts[pts.length - 1]].some((w) => (alongX ? w.x >= b.x && w.x <= b.x + b.width : w.y >= b.y && w.y <= b.y + b.height));
           if (atEnd) continue;
           blocked = true;
           const out = edge(b) + sign * ELBOW_LANE;
