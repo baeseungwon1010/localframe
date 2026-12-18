@@ -2027,7 +2027,15 @@ export function buildWith(input: unknown, roundSkips: boolean, keepStraight = tr
               return Math.sign(len) === Math.sign(len0) && Math.abs(len) >= 12;
             });
             if (!keeps) continue;
-            const hits = (path: Point[]) => solids.some((o) => crossings(path, { x: o.x + 1, y: o.y + 1, width: o.width - 2, height: o.height - 2 })) || words.some((o, w) => wordsOf[w] !== j && crossings(path, o)) || crossings(path, r) > 0;
+            // (what the run already passed, a group's title say, doesn't count against the move)
+            const was = pts.slice(k - 1, k + 3);
+            const hits = (path: Point[]) =>
+              solids.some((o) => {
+                const inner = { x: o.x + 1, y: o.y + 1, width: o.width - 2, height: o.height - 2 };
+                return crossings(path, inner) > crossings(was, inner);
+              }) ||
+              words.some((o, w) => wordsOf[w] !== j && crossings(path, o) > crossings(was, o)) ||
+              crossings(path, r) > 0;
             if (hits(moved.slice(k - 1, k + 3))) continue;
             const id = edgeIds[j];
             const ln = doc.get(id)!;

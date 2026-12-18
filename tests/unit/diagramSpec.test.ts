@@ -826,3 +826,10 @@ describe('an edge that would jog aside just before its box', () => {
     expect(linePoints(line).length).toBe(3);
   });
 });
+
+describe('an edge through words that already passes a group title', () => {
+  it('still moves off the words: the title it passed anyway does not count against the move', () => {
+    const b = buildDiagram(JSON.parse(readFileSync(join(__dirname, '../fixtures/fuzz-words-title.json'), 'utf8')));
+    expect(lintDiagram(b).issues.filter((i) => i.code === 'edge-over-words')).toEqual([]);
+  });
+});
