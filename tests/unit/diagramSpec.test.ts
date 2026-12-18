@@ -355,3 +355,15 @@ describe('a chain of steps', () => {
     expect(mid('deploy')).toBe(mid('merge'));
   });
 });
+
+describe('two boxes joined in one step', () => {
+  it('sit side by side, so the edge between them is short', () => {
+    const b = buildDiagram({ direction: 'right', nodes: ['gw', 'pay', 'users', 'orders', 'db'], edges: ['gw -> pay', 'gw -> users', 'gw -> orders', 'pay -> db', 'users -> db', 'orders -> db', 'orders -- pay'] });
+    const pts = (id: string) => {
+      const l = b.doc.get(id)!;
+      return linePoints(l).map((p) => apply(b.doc.world(id), p));
+    };
+    const joined = pts(b.ids.edges[6]);
+    expect(joined.length).toBe(2);
+  });
+});

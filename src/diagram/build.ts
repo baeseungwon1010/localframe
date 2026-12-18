@@ -196,6 +196,17 @@ function orderLayers(d: Diagram, layer: Map<string, number>, standIns: boolean):
       place(rows[r], pos, down ? -1 : 1);
     }
   }
+  // two boxes joined in one step sit side by side: the later one moves next to the earlier (in
+  // the same group, or neither in one), so the edge between them is short and straight
+  for (const e of d.edges) {
+    if (e.from === e.to || layer.get(e.from) !== layer.get(e.to)) continue;
+    const row = rows[layer.get(e.from)!];
+    const [i, j] = [row.indexOf(e.from), row.indexOf(e.to)];
+    if (Math.abs(i - j) <= 1 || groupOf.get(e.from) !== groupOf.get(e.to)) continue;
+    const [keep, move] = i < j ? [e.from, e.to] : [e.to, e.from];
+    row.splice(row.indexOf(move), 1);
+    row.splice(row.indexOf(keep) + 1, 0, move);
+  }
   return { rows, layers: layer2, chain: links.filter(([a, b]) => a.startsWith('\u0000') || b.startsWith('\u0000')) };
 }
 
