@@ -66,3 +66,16 @@ describe('an elbow whose stub meets a run just past its end', () => {
     expect(pts.every((p) => p.y >= 100)).toBe(true);
   });
 });
+
+describe('an end on a slanted outline', () => {
+  it('touches a parallelogram where its side leans in', async () => {
+    const { sidePoint } = await import('../../src/engine/connectors.ts');
+    const doc = new SceneDoc();
+    doc.load([], 'page-1');
+    const n: SceneNode = { ...createNode(doc, 'VECTOR', null, { x: 0, y: 0, width: 200, height: 80 }), shape: { kind: 'parallelogram', count: 4, ratio: 0.5 } };
+    doc.set(n);
+    // the right side runs from (200, 0) down to (160, 80)
+    expect(sidePoint(doc, n, 'right', 0.5).x).toBeCloseTo(180);
+    expect(sidePoint(doc, n, 'left', 0.5).x).toBeCloseTo(20);
+  });
+});

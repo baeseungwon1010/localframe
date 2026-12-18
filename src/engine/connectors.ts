@@ -26,7 +26,7 @@ export function sidePoint(doc: SceneDoc, n: SceneNode, side: Side, at = 0.5): Po
   const q = side === 'top' || side === 'bottom' ? { x: at, y: p.y } : { x: p.x, y: at };
   // a diamond or an ellipse doesn't fill its box: off the middle of a side, the point moves in to
   // its outline, so the connector touches the shape and not the air beside it
-  const inset = outlineInset(n, Math.abs(at - 0.5) * 2);
+  const inset = outlineInset(n, Math.abs(at - 0.5) * 2) || slantInset(n, side, at);
   if (inset > 0) {
     if (side === 'top') q.y += inset;
     else if (side === 'bottom') q.y -= inset;
@@ -41,6 +41,25 @@ function outlineInset(n: SceneNode, off: number): number {
   if (off <= 0) return 0;
   if (n.type === 'ELLIPSE') return (1 - Math.sqrt(Math.max(0, 1 - off * off))) / 2;
   if (n.type === 'VECTOR' && n.shape?.kind === 'diamond') return Math.min(off, 1) / 2;
+  return 0;
+}
+
+/**
+ * How far in from a left or right side (as a share of the width) a slanted outline is at `at` down
+ * it: a parallelogram leans, a chevron points and is notched. 0 for every other shape and side.
+ */
+function slantInset(n: SceneNode, side: Side, at: number): number {
+  if (n.type !== 'VECTOR' || (side !== 'left' && side !== 'right') || n.width <= 0) return 0;
+  const [w, h] = [n.width, n.height];
+  if (n.shape?.kind === 'parallelogram') {
+    const k = Math.min(w * 0.2, h);
+    return (side === 'right' ? k * at : k * (1 - at)) / w;
+  }
+  if (n.shape?.kind === 'chevron') {
+    const k = Math.min(w * 0.25, h / 2);
+    const off = Math.abs(at - 0.5) * 2;
+    return (side === 'right' ? k * off : k * (1 - off)) / w;
+  }
   return 0;
 }
 
@@ -222,7 +241,16 @@ export function settleLine(doc: SceneDoc, line: SceneNode): SceneNode {
   let next = lineFromEnds(line, apply(toParent, a), apply(toParent, b));
   if (line.elbow) {
     const ends = [line.startBind, line.endBind].filter((x): x is Binding => !!x);
-    const world = elbowAvoiding(doc, line, ends, a, sa ? SIDE_DIR[sa.side] : freeDir(a, b), sa ? ELBOW_PAD : 0, b, sb ? SIDE_DIR[sb.side] : freeDir(b, a), sb ? ELBOW_PAD : 0);
+    // (an end moved in to a shape's outline leaves by a longer stub, so it clears the shape's box)
+    const pad = (bind: Binding | undefined, end: { at: Point; side: Side } | null) => {
+      const n = bind && end ? doc.get(bind.nodeId) : undefined;
+      if (!n || !end) return 0;
+      const r = doc.worldBounds(n.id);
+      const inset =
+        end.side === 'right' ? r.x + r.width - end.at.x : end.side === 'left' ? end.at.x - r.x : end.side === 'bottom' ? r.y + r.height - end.at.y : end.at.y - r.y;
+      return ELBOW_PAD + Math.max(0, Math.min(inset, 200));
+    };
+    const world = elbowAvoiding(doc, line, ends, a, sa ? SIDE_DIR[sa.side] : freeDir(a, b), pad(line.startBind, sa), b, sb ? SIDE_DIR[sb.side] : freeDir(b, a), pad(line.endBind, sb));
     // into the line's own coordinates: parent space, then undo its position and rotation
     const r = -next.rotation * DEG;
     const route = world.slice(0, 8).map((w) => {
