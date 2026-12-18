@@ -267,7 +267,8 @@ export function buildDiagram(input: unknown): Built {
   if (!first.skips) return first.built;
   const other = buildWith(input, false).built;
   const score = (b: Built) =>
-    lintDiagram(b).issues.reduce((sum, i) => sum + (i.code === 'crossings' ? Number(i.message.split(' ')[0]) : i.level === 'warn' ? 100 : 0), 0);
+    // (an edge along a frame's side reads about as badly as a crossing or two, not as a box cut through)
+    lintDiagram(b).issues.reduce((sum, i) => sum + (i.code === 'crossings' ? Number(i.message.split(' ')[0]) : i.code === 'edge-along-frame' ? 2 : i.level === 'warn' ? 100 : 0), 0);
   return score(other) < score(first.built) ? other : first.built;
 }
 
@@ -876,12 +877,13 @@ function buildWith(input: unknown, roundSkips: boolean): { built: Built; skips: 
 
   // a run that lies along a frame's side disappears into its dashes: it's moved off, where that
   // hides nothing (the run's neighbours keep their direction, so the route stays square)
-  {
+  const hugFrames = (only?: Set<string>) => {
     const frames = behind.filter((n) => n.type !== 'TEXT');
     const boxes = [...nodeIds.values()].map((id) => doc.worldBounds(id));
     const NEAR = 12;
     const OFF = 16;
     for (const id of edgeIds) {
+      if (only && !only.has(id)) continue;
       const line = doc.get(id)!;
       if (!line.route?.length) continue;
       const m = doc.world(id);
@@ -925,19 +927,58 @@ function buildWith(input: unknown, roundSkips: boolean): { built: Built; skips: 
           break;
         }
       }
+      // a stretch at an end lies along a frame's side: it can't move off its box, so the bend
+      // before it moves past the frame's end instead, and the stretch along the side goes
+      for (const [k, j] of [[0, 1], [pts.length - 2, pts.length - 3]]) {
+        if (j < 1 || j + 2 > pts.length - 1 || k === j) continue;
+        const [p, q] = [pts[k], pts[k + 1]];
+        const upright = Math.abs(p.x - q.x) < 0.5;
+        if (!upright && Math.abs(p.y - q.y) > 0.5) continue;
+        const at = upright ? p.x : p.y;
+        const [lo, hi] = upright ? [Math.min(p.y, q.y), Math.max(p.y, q.y)] : [Math.min(p.x, q.x), Math.max(p.x, q.x)];
+        const f = frames.find((o) => {
+          const [fLo, fHi] = upright ? [o.y, o.y + o.height] : [o.x, o.x + o.width];
+          const fs = upright ? [o.x, o.x + o.width] : [o.y, o.y + o.height];
+          return Math.min(hi, fHi) - Math.max(lo, fLo) >= 24 && fs.some((v) => Math.abs(at - v) < NEAR);
+        });
+        if (!f) continue;
+        // the end at the box, and the bend: the bend goes to the frame's end on the box's side of it
+        const [end, bend] = k === 0 ? [pts[0], pts[1]] : [pts[pts.length - 1], pts[pts.length - 2]];
+        const [fLo, fHi] = upright ? [f.y, f.y + f.height] : [f.x, f.x + f.width];
+        const [e, b] = upright ? [end.y, bend.y] : [end.x, bend.x];
+        const v = e > b ? fHi + OFF : fLo - OFF;
+        if ((v - b) * (e - v) <= 0) continue;
+        const [r0, r1] = [pts[j], pts[j + 1]];
+        const run: Rect = upright
+          ? { x: Math.min(r0.x, r1.x), y: v - 1, width: Math.abs(r0.x - r1.x), height: 2 }
+          : { x: v - 1, y: Math.min(r0.y, r1.y), width: 2, height: Math.abs(r0.y - r1.y) };
+        if (boxes.some((o) => area(run, { x: o.x - 4, y: o.y - 4, width: o.width + 8, height: o.height + 8 }) > 0)) continue;
+        const trial = pts.map((w) => ({ ...w }));
+        for (const r of [trial[j], trial[j + 1]]) {
+          if (upright) r.y = v;
+          else r.x = v;
+        }
+        // (the stretches either side of the bend stretch to meet it: they mustn't cut a box)
+        const ends = [pts[0], pts[pts.length - 1]];
+        const others = boxes.filter((o) => !ends.some((w) => w.x >= o.x - 1 && w.x <= o.x + o.width + 1 && w.y >= o.y - 1 && w.y <= o.y + o.height + 1));
+        if (others.some((o) => crossings(trial.slice(Math.max(0, j - 1), j + 3), { x: o.x + 1, y: o.y + 1, width: o.width - 2, height: o.height - 2 }))) continue;
+        pts.splice(0, pts.length, ...trial);
+        moved = true;
+      }
       if (moved) {
         const inv = invert(m);
         doc.set({ ...line, route: pts.slice(1, -1).map((w) => { const l = apply(inv, w); return { x: Math.round(l.x * 100) / 100, y: Math.round(l.y * 100) / 100 }; }) });
       }
     }
-  }
+  };
   // a loop goes round the outside: its run along the flow is taken out past every box (and
   // group frame) beside it, so it doesn't thread between them
-  {
+  const loopsOutside = (only?: Set<string>) => {
     const frames = behind.filter((n) => n.type !== 'TEXT');
     const frameRects: Rect[] = frames.map((f) => ({ x: f.x, y: f.y, width: f.width, height: f.height }));
     const boxes = [...[...nodeIds.values()].map((id) => doc.worldBounds(id)), ...frameRects];
     d.edges.forEach((e, i) => {
+      if (only && !only.has(edgeIds[i])) return;
       const [sa, sb] = sides[i];
       if (sa !== sb || !(back.has(i) || layer.get(e.from)! > layer.get(e.to)!)) return;
       const id = edgeIds[i];
@@ -998,9 +1039,12 @@ function buildWith(input: unknown, roundSkips: boolean): { built: Built; skips: 
       const inv = invert(m);
       doc.set({ ...line, route: pts.slice(1, -1).map((w) => { const l = apply(inv, w); return { x: Math.round(l.x * 100) / 100, y: Math.round(l.y * 100) / 100 }; }) });
     });
-  }
+  };
+  hugFrames();
+  loopsOutside();
   // two edges that land on one side of a box and cross on the way swap places there, where that
   // leaves fewer crossings (which comes first along a side can't always be told before routing)
+  const swappedIds = new Set<string>();
   {
     const path = (id: string) => {
       const m = doc.world(id);
@@ -1020,12 +1064,20 @@ function buildWith(input: unknown, roundSkips: boolean): { built: Built; skips: 
             settleLine(doc, { ...b, [kb]: { ...bb, at: ba.at } }),
           ];
           for (const n of swapped) doc.set(n);
-          if (total([a.id, b.id]) < before) break;
+          if (total([a.id, b.id]) < before) {
+            swappedIds.add(a.id).add(b.id);
+            break;
+          }
           doc.set(a);
           doc.set(b);
         }
       }
     }
+  }
+  // (a swap routes the two afresh: they're taken off frames and round the outside again)
+  if (swappedIds.size) {
+    hugFrames(swappedIds);
+    loopsOutside(swappedIds);
   }
   // two edges whose runs lie on one line (or a few pixels apart) read as one: the longer run moves
   // off, away from the other, to the first spot clear of boxes, frame sides and other runs

@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ExportedFileSchema, validateTree } from '../../shared/schema.ts';
 import { buildDiagram } from '../../src/diagram/build.ts';
@@ -489,5 +491,12 @@ describe('a box in a chain with a box beside it', () => {
       return n.x + n.width / 2;
     };
     expect(Math.abs(mid('test') - mid('rc'))).toBeLessThan(1);
+  });
+});
+
+describe('a loop between two groups', () => {
+  it('stays off their frames', () => {
+    const spec = JSON.parse(readFileSync(join(import.meta.dirname, '../fixtures/diagrams/d-sugang.json'), 'utf8'));
+    expect(lintDiagram(buildDiagram(spec)).issues.map((i) => i.code)).not.toContain('edge-along-frame');
   });
 });
