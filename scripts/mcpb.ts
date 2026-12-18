@@ -75,6 +75,7 @@ const manifest = {
   },
   tools: [
     tool('diagram_guide', 'How to describe a diagram so it reads well'),
+    tool('diagram_read', 'Read a saved diagram back as its description, to change it'),
     tool('diagram_render', 'Draw a diagram from its description: a picture, the problems found and a link to open it'),
     tool('diagram_save', 'Save the diagram as a localframe file, with a PNG'),
   ],

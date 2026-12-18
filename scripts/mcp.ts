@@ -17,9 +17,11 @@ import { deflateRawSync } from 'node:zlib';
 import { z } from 'zod';
 import { ExportedFileSchema, validateTree } from '../shared/schema.ts';
 import type { Built } from '../src/diagram/build.ts';
+import { specFromBoard } from '../src/diagram/fromBoard.ts';
 import { type Issue, lintDiagram } from '../src/diagram/lint.ts';
 import { specFromMermaid } from '../src/diagram/mermaid.ts';
 import { DiagramSpecSchema } from '../src/diagram/spec.ts';
+import { SceneDoc } from '../src/engine/doc.ts';
 import { Renderer, diagramSvg, findFonts } from './diagramRender.ts';
 
 const VERSION = '0.1.0';
@@ -63,6 +65,19 @@ const TOOLS = [
     description:
       "Draws a diagram from a spec (boxes, what leads to what, groups; see diagram_guide) and returns a picture of it at the size a reader sees it, the problems found (lint) with what to change, and a link that opens it in localframe. Nothing is saved. Look at the picture, fix the spec, and draw it again until there's nothing left to fix.",
     inputSchema: { type: 'object', properties: { spec: specSchema, mermaid: mermaidSchema }, additionalProperties: false },
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  },
+  {
+    name: 'diagram_read',
+    title: 'Read a diagram file',
+    description:
+      'Reads a .localframe.json file (one diagram_save wrote, or one exported from localframe, edits and all) back as a spec: its boxes, connectors, groups and heading. Change the spec and diagram_render or diagram_save it to redraw the diagram.',
+    inputSchema: {
+      type: 'object',
+      properties: { path: { type: 'string', description: 'The .localframe.json file: an absolute path, or ~/…' } },
+      required: ['path'],
+      additionalProperties: false,
+    },
     annotations: { readOnlyHint: true, openWorldHint: false },
   },
   {
@@ -153,6 +168,25 @@ const handlers: Record<string, (args: Record<string, unknown>) => Promise<ToolRe
     };
   },
 
+  async diagram_read(args) {
+    let path = String(args.path ?? '').trim();
+    if (!path) throw new Error('Give the path of a .localframe.json file.');
+    if (path.startsWith('~/')) path = join(homedir(), path.slice(2));
+    if (!isAbsolute(path)) path = resolve(path);
+    const checked = ExportedFileSchema.safeParse(JSON.parse(readFileSync(path, 'utf8')));
+    if (!checked.success) throw new Error(`${path} isn't a localframe file (.localframe.json): ${checked.error.issues[0].message}`);
+    const file = checked.data;
+    const doc = new SceneDoc();
+    const page = file.pages?.[0]?.id ?? 'page-1';
+    doc.load(file.nodes, page);
+    const spec = specFromBoard(doc, doc.pageChildren(page));
+    if (!spec.nodes.length) throw new Error(`The first page of ${path} has no boxes with words in them.`);
+    return {
+      content: [{ type: 'text', text: `The diagram in ${path}, as a spec (its first page):\n${JSON.stringify(spec, null, 2)}` }],
+      structuredContent: { spec },
+    };
+  },
+
   async diagram_save(args) {
     const spec = specArg(args);
     const built = await build(spec);
@@ -201,7 +235,7 @@ async function handle(msg: Message): Promise<void> {
           capabilities: { tools: { listChanged: false } },
           serverInfo: { name: 'localframe', title: 'localframe diagrams', version: VERSION },
           instructions:
-            'Draws diagrams from a short description (a spec). Read diagram_guide once, then loop: diagram_render a spec, look at the picture and the problems, change the spec, render again. Never place or size anything yourself; the spec says what the diagram says. When it reads well, give the link from diagram_render, or diagram_save a file.',
+            'Draws diagrams from a short description (a spec). Read diagram_guide once, then loop: diagram_render a spec, look at the picture and the problems, change the spec, render again. Never place or size anything yourself; the spec says what the diagram says. When it reads well, give the link from diagram_render, or diagram_save a file. To change a saved diagram, diagram_read it into a spec first.',
         },
       });
     }

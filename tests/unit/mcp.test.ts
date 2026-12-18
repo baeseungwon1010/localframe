@@ -34,7 +34,7 @@ describe('the MCP server', () => {
     try {
       const init = await s.call('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1' } });
       expect(init.result.protocolVersion).toBe('2025-06-18');
-      expect((await s.call('tools/list')).result.tools.map((t: { name: string }) => t.name)).toEqual(['diagram_guide', 'diagram_render', 'diagram_save']);
+      expect((await s.call('tools/list')).result.tools.map((t: { name: string }) => t.name)).toEqual(['diagram_guide', 'diagram_render', 'diagram_read', 'diagram_save']);
       expect((await s.call('tools/call', { name: 'diagram_guide', arguments: {} })).result.content[0].text).toMatch(/Lint codes/);
 
       const bad = await s.call('tools/call', { name: 'diagram_save', arguments: { spec: { nodes: ['a'], edges: ['a -> b'] } } });
@@ -45,6 +45,12 @@ describe('the MCP server', () => {
       const saved = await s.call('tools/call', { name: 'diagram_save', arguments: { spec: { nodes: ['a: Ask', 'b: Answer'], edges: ['a -> b'] }, path, picture: false } });
       expect(saved.result.structuredContent.files).toEqual([`${path}.localframe.json`]);
       expect(ExportedFileSchema.safeParse(JSON.parse(readFileSync(`${path}.localframe.json`, 'utf8'))).success).toBe(true);
+
+      // and read back as a spec, to change
+      const read = await s.call('tools/call', { name: 'diagram_read', arguments: { path: `${path}.localframe.json` } });
+      expect(read.result.structuredContent.spec.edges).toEqual([{ from: 'ask', to: 'answer' }]);
+      const notOurs = await s.call('tools/call', { name: 'diagram_read', arguments: { path: join(tmpdir(), 'no-such.localframe.json') } });
+      expect(notOurs.result.isError).toBe(true);
 
       // a Mermaid flowchart instead of a spec
       const fromChart = join(mkdtempSync(join(tmpdir(), 'lf-mcp-')), 'chart');
