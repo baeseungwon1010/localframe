@@ -111,7 +111,8 @@ A node is a string or an object.
 - `{ "id", "text", "note", "shape", "role", "group" }`, all but `id` optional:
   - `text`: the words in the box (short: a name or a step). A `diamond` with `"text": ""` is a
     bare branch point, drawn small.
-  - `note`: one or two smaller lines under the text, for detail.
+  - `note`: one or two smaller lines under the text, for detail. A line break (`\n`) is kept: a
+    list (an entity's fields, a class's methods) reads best one item a line.
   - `shape`: `box` (default), `pill`, `ellipse`, `diamond` (a decision), `cylinder` (a store or
     database), `document`, `chevron` (a step in a sequence), `parallelogram` (input or output),
     `bubble` (something said: tied by a plain line, `say -- box`, to one box, its tail points
