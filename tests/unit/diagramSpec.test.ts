@@ -685,3 +685,10 @@ describe('two edges crossing between two columns', () => {
     expect(lintDiagram(b).issues.map((i) => i.code)).not.toContain('shared-run');
   });
 });
+
+describe('a run that stops just short of a box not its own', () => {
+  it('turns earlier, so it does not read as going there', () => {
+    const spec = JSON.parse(readFileSync(join(__dirname, '../fixtures/fuzz-heads.json'), 'utf8'));
+    expect(lintDiagram(buildDiagram(spec)).issues.map((i) => i.code)).not.toContain('edge-along-box');
+  });
+});

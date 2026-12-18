@@ -1590,6 +1590,83 @@ export function buildWith(input: unknown, roundSkips: boolean, keepStraight = tr
     });
   }
 
+  // a run that stops just short of a box not its own, heading at it, reads as going there: the
+  // turn after it comes back along the run, to the first place clear of boxes and other runs
+  {
+    const boxes = [...nodeIds].map(([k, id]) => ({ k, r: doc.worldBounds(id) }));
+    const pointsOf = (i: number) => linePoints(doc.get(edgeIds[i])!).map((p) => apply(doc.world(edgeIds[i]), p));
+    const segRect = (p: Point, q: Point) => ({ x: Math.min(p.x, q.x) - 1, y: Math.min(p.y, q.y) - 1, width: Math.abs(p.x - q.x) + 2, height: Math.abs(p.y - q.y) + 2 });
+    const heads = (p: Point, q: Point, r: Rect) => {
+      const [dx, dy] = [q.x - p.x, q.y - p.y];
+      if (Math.hypot(dx, dy) < 40) return false;
+      if (Math.abs(dy) < 0.5 && q.y > r.y && q.y < r.y + r.height) {
+        const gap = dx > 0 ? r.x - q.x : q.x - (r.x + r.width);
+        return gap >= 0 && gap < 16;
+      }
+      if (Math.abs(dx) < 0.5 && q.x > r.x && q.x < r.x + r.width) {
+        const gap = dy > 0 ? r.y - q.y : q.y - (r.y + r.height);
+        return gap >= 0 && gap < 16;
+      }
+      return false;
+    };
+    d.edges.forEach((e, i) => {
+      const own = [e.from, e.to];
+      const others = boxes.filter((b) => !own.includes(b.k));
+      const pts = pointsOf(i);
+      for (let k = 1; k + 2 < pts.length; k++) {
+        const [p, q] = [pts[k - 1], pts[k]];
+        const box = others.find((b) => heads(p, q, b.r));
+        // (a trunk shared with an edge to that box, from the same box, does go there)
+        if (!box || d.edges.some((o) => o.from === e.from && o.to === box.k)) continue;
+        const X = Math.abs(p.y - q.y) < 0.5 ? 'x' : 'y';
+        const dir = Math.sign(q[X] - p[X]);
+        const runs = d.edges.flatMap((_, j) => {
+          if (j === i) return [];
+          const o = pointsOf(j);
+          return o.slice(1).map((b, m) => [o[m], b] as const);
+        });
+        // (of the clear places, the one crossing the fewest other edges, then the nearest)
+        const crossing = (path: Point[]) =>
+          path.slice(1).reduce((t, b, m) => {
+            const a = path[m];
+            return t + runs.filter(([c, f]) => {
+              const v1 = Math.abs(a.x - b.x) < 0.5, v2 = Math.abs(c.x - f.x) < 0.5;
+              if (v1 === v2) return false;
+              const [vp, vq, hp, hq] = v1 ? [a, b, c, f] : [c, f, a, b];
+              return vp.x > Math.min(hp.x, hq.x) + 0.5 && vp.x < Math.max(hp.x, hq.x) - 0.5 && hp.y > Math.min(vp.y, vq.y) + 0.5 && hp.y < Math.max(vp.y, vq.y) - 0.5;
+            }).length;
+          }, 0);
+        let best: { trial: Point[]; n: number } | null = null;
+        for (let back = 24; back < Math.abs(q[X] - p[X]) - 8; back += 16) {
+          const v = q[X] - dir * back;
+          const trial = pts.map((w) => ({ ...w }));
+          trial[k][X] = v;
+          trial[k + 1][X] = v;
+          const segs = [trial[k - 1], trial[k], trial[k + 1], trial[k + 2]];
+          const cut = segs.slice(1).some((b, m) => others.some((o) => area(segRect(segs[m], b), { x: o.r.x + 3, y: o.r.y + 3, width: o.r.width - 6, height: o.r.height - 6 }) > 0));
+          const stillHeads = segs.slice(1).some((b, m) => others.some((o) => heads(segs[m], b, o.r)));
+          // (the moved turn mustn't lie on another edge's run)
+          const [a, b] = [trial[k], trial[k + 1]];
+          const onRun = runs.some(([c, f]) => {
+            const same = X === 'x' ? Math.abs(c.x - f.x) < 0.5 && Math.abs(c.x - v) < 8 : Math.abs(c.y - f.y) < 0.5 && Math.abs(c.y - v) < 8;
+            if (!same) return false;
+            const Y = X === 'x' ? 'y' : 'x';
+            return Math.min(Math.max(a[Y], b[Y]), Math.max(c[Y], f[Y])) - Math.max(Math.min(a[Y], b[Y]), Math.min(c[Y], f[Y])) > 4;
+          });
+          if (cut || stillHeads || onRun) continue;
+          const n = crossing(trial);
+          if (!best || n < best.n) best = { trial, n };
+        }
+        if (best) {
+          const line = doc.get(edgeIds[i])!;
+          const inv = invert(doc.world(edgeIds[i]));
+          doc.set({ ...line, route: best.trial.slice(1, -1).map((w) => { const l = apply(inv, w); return { x: Math.round(l.x * 100) / 100, y: Math.round(l.y * 100) / 100 }; }) });
+        }
+        break;
+      }
+    });
+  }
+
   // a run along a box's side, a few pixels off it, reads as hugging it (or going in): it moves
   // out to a clear distance, where that's clear of boxes, frame sides and other edges' runs
   {

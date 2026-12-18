@@ -1,0 +1,80 @@
+{
+ "direction": "right",
+ "nodes": [
+  {
+   "id": "n0",
+   "text": "Step 0"
+  },
+  {
+   "id": "n1",
+   "text": "Step 1"
+  },
+  {
+   "id": "n2",
+   "text": "Step 2",
+   "shape": "cylinder"
+  },
+  {
+   "id": "n3",
+   "text": "Step 3"
+  },
+  {
+   "id": "n4",
+   "text": "Step 4",
+   "shape": "diamond"
+  },
+  {
+   "id": "n5",
+   "text": "Step 5",
+   "shape": "cylinder"
+  },
+  {
+   "id": "n6",
+   "text": "Step 6"
+  },
+  {
+   "id": "n7",
+   "text": "Step 7"
+  },
+  {
+   "id": "n8",
+   "text": "Step 8",
+   "shape": "diamond"
+  },
+  {
+   "id": "n9",
+   "text": "Step 9"
+  },
+  {
+   "id": "n10",
+   "text": "Step 10"
+  },
+  {
+   "id": "n11",
+   "text": "Step 11"
+  },
+  {
+   "id": "n12",
+   "text": "Step 12"
+  }
+ ],
+ "edges": [
+  "n0 -> n1",
+  "n1 -> n2",
+  "n2 -> n3",
+  "n2 -> n4",
+  "n3 -> n5",
+  "n0 -> n6",
+  "n3 -> n7",
+  "n2 -> n8",
+  "n5 -> n9",
+  "n4 -> n10",
+  "n6 -> n11",
+  "n4 -> n12",
+  "n9 --> n6",
+  "n1 -> n4",
+  "n12 -> n2",
+  "n5 -> n2"
+ ],
+ "groups": []
+}
