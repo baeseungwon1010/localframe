@@ -921,8 +921,18 @@ export function buildWith(input: unknown, roundSkips: boolean, keepStraight = tr
         continue;
       }
     }
-    if (!straight || l) sides[first] = [across ? 'top' : 'left', sides[first][1]];
-    if (!straight || r) sides[last] = [across ? 'bottom' : 'right', sides[last][1]];
+    // (of two answers to either side, one whose box lies short of the side point it would leave
+    // by leaves from the far point instead: from the side point it would go out past its box and
+    // come back)
+    const half = (across ? box.height : box.width) / 2;
+    const short = (i: number, dir: number) => (heading(i) - middle(n.id)) * dir <= half;
+    let [keepFirst, keepLast] = [false, false];
+    if (out.length === 2 && l && r) {
+      if (short(first, -1) && !short(last, 1)) keepFirst = true;
+      else if (short(last, 1) && !short(first, -1)) keepLast = true;
+    }
+    if ((!straight || l) && !keepFirst) sides[first] = [across ? 'top' : 'left', sides[first][1]];
+    if ((!straight || r) && !keepLast) sides[last] = [across ? 'bottom' : 'right', sides[last][1]];
   }
   // arrowheads that land on one side of a box are spread along it, in the order their other ends
   // come, so they don't merge into one (edges leaving without an arrowhead still share a trunk)
