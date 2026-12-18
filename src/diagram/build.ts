@@ -125,6 +125,22 @@ function layers(d: Diagram): { layer: Map<string, number>; back: Set<number> } {
     }
     if (!changed) break;
   }
+  // a box where a flow starts sits just before what it leads to, not back at the very start: a
+  // client of the serving side belongs next to it, not beside the first step of the whole flow
+  for (let pass = 0; pass < d.nodes.length; pass++) {
+    let changed = false;
+    for (const n of d.nodes) {
+      // (only a box nothing leads to: one that follows another stays right after it)
+      const outs = forward.filter((e) => e.from === n.id).map((e) => layer.get(e.to)!);
+      if (!outs.length || forward.some((e) => e.to === n.id)) continue;
+      const want = Math.min(...outs) - 1;
+      if (want > layer.get(n.id)!) {
+        layer.set(n.id, want);
+        changed = true;
+      }
+    }
+    if (!changed) break;
+  }
   // a box tied on only by plain lines (or a store, by its two-way edge) sits beside what it's tied
   // to, not up at the start
   const ordered = new Set(forward.flatMap((e) => [e.from, e.to]));
