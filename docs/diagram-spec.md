@@ -145,7 +145,8 @@ one and its own boxes. A group can hold only groups, with no boxes of its own.
 
 Groups one after another in the flow (sources, then ingest, then storage) each take steps of their
 own; a dashed edge from a later group back to an earlier one (to a dead-letter store, say) is drawn
-as a way back. Groups that take turns (a customer, a shop and a warehouse handing work back and
+as a way back, and so is one edge back where three or more go forward (a queue feeding a service
+that sends to it). Groups that take turns (a customer, a shop and a warehouse handing work back and
 forth) are drawn as swimlanes: one lane each, across the flow, when every box is in a group and
 none is inside another.
 
