@@ -159,6 +159,7 @@ The builder takes care of layout and looks. What it can't fix is what the spec s
 | `crossings` | info/warn | edges cross | list nodes in flow order, group related ones |
 | `group-overlap` | warn | two group frames overlap | keep each group's boxes in their own run of steps, or drop the group for one of two side-by-side branches |
 | `box-in-group` | warn | a box is drawn inside a group it isn't in | add it to the group, or report it: the builder should keep it out |
+| `shared-run` | warn | two edges between different boxes run along one line for a stretch | reorder the nodes, or report it: the builder gives each its own lane |
 | `edge-over-title` | warn | an edge runs over a group's title | reorder the nodes or groups, or report it: the builder routes round titles |
 | `same-path` | warn | two edges are drawn on top of each other | make them one edge (`<->`, `"there / back"`) |
 | `crowded-layer` | warn | more than 7 boxes side by side | group them, or split |

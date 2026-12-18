@@ -129,6 +129,15 @@ export function lintDiagram(b: Built): { issues: Issue[]; size: { width: number;
       issues.push({ level: 'warn', code: 'same-path', message: `The edges ${e.from} → ${e.to} and ${f.from} → ${f.to} are drawn on the same path, so one hides the other. Make them one edge: "${e.from} <-> ${e.to}: ${e.label ?? 'there'} / ${f.label ?? 'back'}".`, at: e.from });
     }
   }
+  // two edges between different boxes running along one line for a stretch: they read as one
+  for (let i = 0; i < paths.length; i++) {
+    for (let j = i + 1; j < paths.length; j++) {
+      const [e, f] = [d.edges[i], d.edges[j]];
+      if ([e.from, e.to].some((x) => x === f.from || x === f.to)) continue;
+      if (sharedRun(paths[i], paths[j]) < 16) continue;
+      issues.push({ level: 'warn', code: 'shared-run', message: `The edges ${e.from} → ${e.to} and ${f.from} → ${f.to} run along the same line for a stretch, so they read as one. Reorder the nodes, or report it: the builder gives each its own lane.`, at: e.from });
+    }
+  }
   let crossings = 0;
   const endsOf = b.ids.edges.map((id) => [box(id).startBind?.nodeId, box(id).endBind?.nodeId]);
   for (let i = 0; i < paths.length; i++) {
@@ -202,6 +211,22 @@ function segmentHitsRect(a: Point, b: Point, r: Rect): boolean {
     }
   }
   return true;
+}
+
+/** The longest stretch two paths run along together (straight runs on one line, overlapping). */
+function sharedRun(p: Point[], q: Point[]): number {
+  let best = 0;
+  for (let i = 0; i + 1 < p.length; i++) {
+    for (let j = 0; j + 1 < q.length; j++) {
+      const [a, b, c, d] = [p[i], p[i + 1], q[j], q[j + 1]];
+      if (Math.abs(a.y - b.y) < 0.5 && Math.abs(c.y - d.y) < 0.5 && Math.abs(a.y - c.y) < 2) {
+        best = Math.max(best, Math.min(Math.max(a.x, b.x), Math.max(c.x, d.x)) - Math.max(Math.min(a.x, b.x), Math.min(c.x, d.x)));
+      } else if (Math.abs(a.x - b.x) < 0.5 && Math.abs(c.x - d.x) < 0.5 && Math.abs(a.x - c.x) < 2) {
+        best = Math.max(best, Math.min(Math.max(a.y, b.y), Math.max(c.y, d.y)) - Math.max(Math.min(a.y, b.y), Math.min(c.y, d.y)));
+      }
+    }
+  }
+  return best;
 }
 
 function crossCount(p: Point[], q: Point[]): number {
