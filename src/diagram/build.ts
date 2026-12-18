@@ -343,10 +343,21 @@ export function buildDiagram(input: unknown): Built {
   // edges into a group cross its frame, and as obstacles they'd leave no route at all)
   const edgeIds: string[] = [];
   // forward edges leave the far side and arrive at the near one; loops go round underneath
+  // (on the side of the box it leaves from: a loop from a box on the left goes round the left,
+  // without crossing the edges beside it)
+  const middle = (id: string) => {
+    const n = doc.get(nodeIds.get(id)!)!;
+    return across ? n.y + n.height / 2 : n.x + n.width / 2;
+  };
   const sides = d.edges.map((e, i) => {
     const la = layer.get(e.from)!;
     const lb = layer.get(e.to)!;
-    return la === lb ? (['auto', 'auto'] as const) : back.has(i) || la > lb ? (across ? (['bottom', 'bottom'] as const) : (['right', 'right'] as const)) : across ? (['right', 'left'] as const) : (['bottom', 'top'] as const);
+    if (la === lb) return ['auto', 'auto'] as const;
+    if (back.has(i) || la > lb) {
+      const before = middle(e.from) < middle(e.to) - 1;
+      return across ? (before ? (['top', 'top'] as const) : (['bottom', 'bottom'] as const)) : before ? (['left', 'left'] as const) : (['right', 'right'] as const);
+    }
+    return across ? (['right', 'left'] as const) : (['bottom', 'top'] as const);
   });
   // arrowheads that land on one side of a box are spread along it, in the order their other ends
   // come, so they don't merge into one (edges leaving without an arrowhead still share a trunk)

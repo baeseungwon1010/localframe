@@ -203,3 +203,16 @@ describe('a decision', () => {
     expect(lintDiagram(b).issues.filter((i) => i.level === 'error')).toEqual([]);
   });
 });
+
+describe('a loop back', () => {
+  it('goes round the side its box is on, not across the branch beside it', () => {
+    const b = buildDiagram({
+      direction: 'down',
+      nodes: ['see', { id: 'need', shape: 'diamond' }, 'test', 'rx'],
+      edges: ['see -> need', 'need -> test: yes', 'need -> rx: no', 'test --> see: results'],
+    });
+    const loop = b.doc.get(b.ids.edges[3])!;
+    expect([loop.startBind!.anchor, loop.endBind!.anchor]).toEqual(['left', 'left']);
+    expect(lintDiagram(b).issues.map((i) => i.code)).not.toContain('crossings');
+  });
+});
