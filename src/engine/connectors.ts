@@ -24,7 +24,24 @@ export function canBindTo(n: SceneNode | undefined): boolean {
 export function sidePoint(doc: SceneDoc, n: SceneNode, side: Side, at = 0.5): Point {
   const p = SIDE_POS[side];
   const q = side === 'top' || side === 'bottom' ? { x: at, y: p.y } : { x: p.x, y: at };
+  // a diamond or an ellipse doesn't fill its box: off the middle of a side, the point moves in to
+  // its outline, so the connector touches the shape and not the air beside it
+  const inset = outlineInset(n, Math.abs(at - 0.5) * 2);
+  if (inset > 0) {
+    if (side === 'top') q.y += inset;
+    else if (side === 'bottom') q.y -= inset;
+    else if (side === 'left') q.x += inset;
+    else q.x -= inset;
+  }
   return apply(doc.world(n.id), { x: q.x * n.width, y: q.y * n.height });
+}
+
+/** How far in from a side (as a share of the box) the outline is, `off` of the way from its middle to its end. */
+function outlineInset(n: SceneNode, off: number): number {
+  if (off <= 0) return 0;
+  if (n.type === 'ELLIPSE') return (1 - Math.sqrt(Math.max(0, 1 - off * off))) / 2;
+  if (n.type === 'VECTOR' && n.shape?.kind === 'diamond') return Math.min(off, 1) / 2;
+  return 0;
 }
 
 /** Where along `side` of `n` the point `p` is (0 to 1), or null if it is more than `reach` off that side. */
