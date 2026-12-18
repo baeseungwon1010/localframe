@@ -1631,9 +1631,10 @@ export function buildWith(input: unknown, roundSkips: boolean, keepStraight = tr
       const inv = invert(doc.world(edgeIds[i]));
       doc.set({ ...line, route: pts.slice(1, -1).map((w) => { const l = apply(inv, w); return { x: Math.round(l.x * 100) / 100, y: Math.round(l.y * 100) / 100 }; }) });
     };
-    // (an edge's stub at one end: the end, the turn, the point after it; and which way it runs)
+    // (an edge's stub at one end: the end, the turn, the point after it; and which way it runs.
+    // That point moves with the turn, so it mustn't be the other end)
     const stub = (pts: Point[], last: boolean) => {
-      if (pts.length < 3) return null;
+      if (pts.length < 4) return null;
       const [k0, k1, k2] = last ? [pts.length - 1, pts.length - 2, pts.length - 3] : [0, 1, 2];
       const upright = Math.abs(pts[k0].x - pts[k1].x) < 0.5;
       if (!upright && Math.abs(pts[k0].y - pts[k1].y) > 0.5) return null;

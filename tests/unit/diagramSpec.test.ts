@@ -865,3 +865,14 @@ describe('two stubs on one line across a narrow gap', () => {
     expect(lintDiagram(b).issues.filter((i) => i.code === 'shared-run')).toEqual([]);
   });
 });
+
+describe('a stub whose turn is its last bend', () => {
+  it('keeps every stretch level or upright: the turn only moves with the point after it', () => {
+    const b = buildDiagram(JSON.parse(readFileSync(join(__dirname, '../fixtures/fuzz-short-stub.json'), 'utf8')));
+    for (const l of b.doc.all()) {
+      if (l.type !== 'LINE') continue;
+      const pts = linePoints(l).map((p) => apply(b.doc.world(l.id), p));
+      expect(pts.slice(1).every((q, k) => Math.abs(q.x - pts[k].x) < 1 || Math.abs(q.y - pts[k].y) < 1)).toBe(true);
+    }
+  });
+});
