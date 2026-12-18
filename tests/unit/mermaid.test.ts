@@ -1,0 +1,68 @@
+import { describe, expect, it } from 'vitest';
+import { buildDiagram } from '../../src/diagram/build.ts';
+import { lintDiagram } from '../../src/diagram/lint.ts';
+import { isMermaid, specFromMermaid } from '../../src/diagram/mermaid.ts';
+
+describe('Mermaid flowcharts', () => {
+  it('are told apart from other text', () => {
+    expect(isMermaid('flowchart LR\n  a --> b')).toBe(true);
+    expect(isMermaid('%% a comment\ngraph TD;\nA-->B')).toBe(true);
+    expect(isMermaid('---\ntitle: x\n---\nflowchart TB\na-->b')).toBe(true);
+    expect(isMermaid('sequenceDiagram\nA->>B: hi')).toBe(false);
+    expect(isMermaid('{"nodes":["a"]}')).toBe(false);
+  });
+
+  it('read as a spec: shapes, words, dashes, arrowheads, chains and &', () => {
+    const spec = specFromMermaid(`flowchart LR
+      A([Start]) --> B{"Is it ok?"}
+      B -- yes --> C[(Store)]
+      B -.->|no| D[/Input/]
+      C <--> E((Done)) --- F
+      A & F --> G>Flag]; G ==> H[[Sub]]
+      classDef hot fill:#f00
+      class A hot`);
+    expect(spec.direction).toBe('right');
+    expect(spec.nodes).toEqual([
+      { id: 'A', text: 'Start', shape: 'pill' },
+      { id: 'B', text: 'Is it ok?', shape: 'diamond' },
+      { id: 'C', text: 'Store', shape: 'cylinder' },
+      { id: 'D', text: 'Input', shape: 'parallelogram' },
+      { id: 'E', text: 'Done', shape: 'ellipse' },
+      { id: 'F' },
+      { id: 'G', text: 'Flag', shape: 'chevron' },
+      { id: 'H', text: 'Sub' },
+    ]);
+    expect(spec.edges).toEqual([
+      { from: 'A', to: 'B' },
+      { from: 'B', to: 'C', label: 'yes' },
+      { from: 'B', to: 'D', label: 'no', style: 'dashed' },
+      { from: 'C', to: 'E', arrow: 'both' },
+      { from: 'E', to: 'F', arrow: 'none' },
+      { from: 'A', to: 'G' },
+      { from: 'F', to: 'G' },
+      { from: 'G', to: 'H' },
+    ]);
+  });
+
+  it('keep subgraphs as groups, and draw cleanly', () => {
+    const spec = specFromMermaid(`graph TD
+      subgraph api [API layer]
+        gw[Gateway] --> svc[Service]
+      end
+      subgraph data
+        db[(DB)]
+      end
+      user[사용자<br/>브라우저] --> gw
+      svc --> db`);
+    expect(spec.direction).toBe('down');
+    expect(spec.groups).toEqual([{ id: 'api', title: 'API layer' }, { id: 'data', title: 'data' }]);
+    expect(spec.nodes.find((n) => typeof n !== 'string' && n.id === 'user')).toEqual({ id: 'user', text: '사용자 브라우저' });
+    const b = buildDiagram(spec);
+    expect(lintDiagram(b).issues.filter((i) => i.level === 'error')).toEqual([]);
+  });
+
+  it('name the line they cannot read', () => {
+    expect(() => specFromMermaid('flowchart TD\n  A --> ')).toThrow(/A -->/);
+    expect(() => specFromMermaid('pie\n "a": 1')).toThrow(/Mermaid flowchart/);
+  });
+});

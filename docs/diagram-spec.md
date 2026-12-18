@@ -37,6 +37,10 @@ An AI in a chat (with no tools to run) can still hand over a finished diagram:
   Chat apps may cut links over about 8000 characters, so keep the spec short.
 - **A paste.** Copy the spec's JSON, open localframe and press Ctrl+V (⌘V) on the file list, or
   use Import file on a `.json` file holding it. It opens as a board.
+- **Mermaid.** A Mermaid flowchart (`flowchart TD` / `graph LR`) pasted the same way, imported as
+  a `.mmd` file or given to `npm run diagram`, is read as the spec it says: nodes and their shapes,
+  edge words, dashes, arrowheads, subgraphs as groups. Styling is dropped. A spec says more (roles,
+  notes), so write one when you can; use this for charts that already exist.
 
 Without the picture and the lint, check the spec against the rules below before handing it over.
 

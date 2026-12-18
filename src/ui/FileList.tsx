@@ -11,7 +11,7 @@ import { backupDue, backupFolder, canBackUpToFolder, forgetBackupFolder, lastBac
 
 /** Backing up and restoring (ZIP writing and reading) load when first used. */
 const backupWork = () => import('./backup.ts');
-import { fileFromSpec, isDiagramSpec } from './diagramFile.ts';
+import { fileFromSpec, isDiagramSpec, looksLikeMermaid, specFromMermaid } from './diagramFile.ts';
 import { downloadBlob } from './download.ts';
 import { t } from './i18n.ts';
 import { forgetHistory } from './undoStore.ts';
@@ -196,6 +196,16 @@ export function FileList({ theme, setTheme }: { theme: Theme; setTheme: (t: Them
   };
 
   /** A diagram spec (docs/diagram-spec.md), imported or pasted: drawn, saved and opened as a board. */
+  const openMermaid = async (text: string) => {
+    let spec;
+    try {
+      spec = specFromMermaid(text);
+    } catch (e) {
+      setError(t("Couldn't draw that diagram:\n{reason}", { reason: e instanceof Error ? e.message : String(e) }));
+      return;
+    }
+    await openSpec(spec);
+  };
   const openSpec = async (spec: unknown) => {
     let file;
     try {
@@ -218,7 +228,13 @@ export function FileList({ theme, setTheme }: { theme: Theme; setTheme: (t: Them
     const onPaste = (e: ClipboardEvent) => {
       if (e.target instanceof Element && e.target.closest('input, textarea, [contenteditable="true"]')) return;
       const text = e.clipboardData?.getData('text/plain')?.trim();
-      if (!text?.startsWith('{')) return;
+      if (!text) return;
+      if (looksLikeMermaid(text)) {
+        e.preventDefault();
+        void openMermaid(text);
+        return;
+      }
+      if (!text.startsWith('{')) return;
       let data: unknown;
       try {
         data = JSON.parse(text);
@@ -238,7 +254,9 @@ export function FileList({ theme, setTheme }: { theme: Theme; setTheme: (t: Them
     if (/\.zip$/i.test(file.name)) return onRestore(file);
     if (file.size > MAX_IMPORT_BYTES) return setError(t('That file is larger than 150 MB, which is the import limit.'));
     try {
-      const data = JSON.parse(await file.text());
+      const body = await file.text();
+      if (/\.(mmd|mermaid)$/i.test(file.name) || looksLikeMermaid(body)) return void (await openMermaid(body));
+      const data = JSON.parse(body);
       if (isDiagramSpec(data)) return void (await openSpec(data));
       const meta = await api.importFile(data);
       setNotice(t('Imported “{name}”.', { name: meta.name }));
@@ -329,7 +347,7 @@ export function FileList({ theme, setTheme }: { theme: Theme; setTheme: (t: Them
           <input
             ref={importRef}
             type="file"
-            accept=".json,application/json,.zip,application/zip"
+            accept=".json,application/json,.mmd,.mermaid,.zip,application/zip"
             hidden
             onChange={(e) => onImport(e.target.files?.[0])}
           />

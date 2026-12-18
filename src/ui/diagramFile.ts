@@ -26,3 +26,6 @@ export async function fileFromSpec(spec: unknown): Promise<ExportedFile> {
   ]);
   return buildDiagram(spec).file;
 }
+
+// Mermaid flowcharts read as specs (small: no need to load it lazily)
+export { isMermaid as looksLikeMermaid, specFromMermaid } from '../diagram/mermaid.ts';

@@ -1,4 +1,5 @@
-// Builds diagrams from specs: npm run diagram -- <spec.json>... [--out <dir>] [--no-png]
+// Builds diagrams from specs: npm run diagram -- <spec.json | chart.mmd>... [--out <dir>] [--no-png]
+// (a Mermaid flowchart, .mmd, is read as the spec it says)
 //
 // For each spec it writes, next to it (or in --out):
 //   <name>.localframe.json   the file, to import into localframe and keep editing
@@ -10,6 +11,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { ExportedFileSchema, validateTree } from '../shared/schema.ts';
 import { lintDiagram } from '../src/diagram/lint.ts';
+import { isMermaid, specFromMermaid } from '../src/diagram/mermaid.ts';
 import { Renderer, diagramSvg, findFonts } from './diagramRender.ts';
 
 const args = process.argv.slice(2);
@@ -19,7 +21,7 @@ const png = !args.includes('--no-png');
 // what this writes (.localframe.json, .lint.json) isn't a spec: a glob such as *.json picks them up too
 const specs = args.filter((a, i) => !a.startsWith('--') && (outAt < 0 || i !== outAt + 1) && !/\.(localframe|lint)\.json$/i.test(a));
 if (!specs.length) {
-  console.error('usage: npm run diagram -- <spec.json>... [--out <dir>] [--no-png]');
+  console.error('usage: npm run diagram -- <spec.json | chart.mmd>... [--out <dir>] [--no-png]');
   process.exit(2);
 }
 
@@ -28,12 +30,13 @@ const renderer = new Renderer(findFonts(resolve(import.meta.dirname, '../node_mo
 let failed = false;
 const pictures: { svg: string; background: string; png: string }[] = [];
 for (const path of specs) {
-  const name = basename(path).replace(/\.(spec\.)?json$/i, '');
+  const name = basename(path).replace(/\.(spec\.)?json$|\.(mmd|mermaid)$/i, '');
   const dir = outDir ?? dirname(path);
   mkdirSync(dir, { recursive: true });
   let built;
   try {
-    built = await renderer.build(JSON.parse(readFileSync(path, 'utf8')));
+    const body = readFileSync(path, 'utf8');
+    built = await renderer.build(/\.(mmd|mermaid)$/i.test(path) || isMermaid(body) ? specFromMermaid(body) : JSON.parse(body));
   } catch (e) {
     console.log(`✗ ${path}\n${String(e instanceof Error ? e.message : e).replace(/^/gm, '  ')}`);
     failed = true;
