@@ -44,6 +44,7 @@ An AI in a chat (with no tools to run) can still hand over a finished diagram:
   Some marks have no match and are drawn plainly: `--o` and `--x` ends as arrowheads, `==>` as
   a normal line, `{{hexagon}}` and `[[subroutine]]` as boxes. A node listed inside a subgraph
   belongs to it, wherever it was first used, and a subgraph inside another is a group inside that one.
+  An edge to a subgraph goes to its first node, and one from it leaves its last.
 
 - **Back from a board.** In the editor, *Copy as diagram spec* (right-click, or the command
   palette) copies the selection, or the whole page, as a spec: its boxes, connectors, groups and

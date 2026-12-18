@@ -96,4 +96,16 @@ describe('Mermaid flowcharts', () => {
     const spec = specFromMermaid('flowchart LR\n  t[Tests] -- flaky --> t');
     expect(spec.edges).toEqual([{ from: 't', to: 't', label: 'flaky' }]);
   });
+
+  it('join an edge to a subgraph to its first node, and one from it to its last', () => {
+    const spec = specFromMermaid(`flowchart LR
+      a --> S1
+      subgraph S1 [Nightly]
+        f[Fuzz] --> g[Bench]
+      end
+      S1 --> z`);
+    expect(spec.nodes.map((n) => (typeof n === 'string' ? n : n.id))).not.toContain('S1');
+    expect(spec.edges).toContainEqual({ from: 'a', to: 'f' });
+    expect(spec.edges).toContainEqual({ from: 'g', to: 'z' });
+  });
 });

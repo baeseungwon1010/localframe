@@ -60,6 +60,24 @@ export function specFromMermaid(text: string): DiagramSpec {
       readChain(stmt, touch, edges);
     }
   }
+  // an edge to or from a subgraph (by its id) goes into its first node, or out of its last: a
+  // spec's edges join boxes, not groups
+  const inGroup = (g: string) => {
+    const within = (id: string | undefined): boolean => !!id && (id === g || within(groups.find((o) => o.id === id)?.in));
+    return [...nodes.values()].filter((n) => within(n.group) && !groups.some((o) => o.id === n.id));
+  };
+  for (const g of groups) {
+    const stray = nodes.get(g.id);
+    if (stray && (stray.text !== undefined || stray.shape)) continue;
+    const members = inGroup(g.id);
+    if (!members.length) continue;
+    let used = false;
+    for (const e of edges) {
+      if (e.to === g.id) (e.to = members[0].id), (used = true);
+      if (e.from === g.id) (e.from = members[members.length - 1].id), (used = true);
+    }
+    if (used) nodes.delete(g.id);
+  }
   if (!nodes.size) throw new Error('The flowchart has no nodes.');
 
   // empty subgraphs are dropped (one holding only subgraphs isn't empty)
