@@ -107,7 +107,8 @@ A node is a string or an object.
   - `note`: one or two smaller lines under the text, for detail.
   - `shape`: `box` (default), `pill`, `ellipse`, `diamond` (a decision), `cylinder` (a store or
     database), `document`, `chevron` (a step in a sequence), `parallelogram` (input or output),
-    `bubble` (something said), `note` (a sticky note).
+    `bubble` (something said: tied by a plain line, `say -- box`, to one box, its tail points
+    there), `note` (a sticky note).
   - `role`: what the box is, which picks its colour:
 
     | role | use it for | colour |
