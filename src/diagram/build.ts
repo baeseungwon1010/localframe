@@ -40,6 +40,7 @@ const NODE_MIN = { width: 150, height: 64 };
 const NODE_MAX_WIDTH = 300;
 const ROW_GAP = 40; // between boxes in one layer
 const LAYER_GAP = 64; // between layers, before room for edge labels
+const ROOM = 24; // more between boxes and layers, where edges squeezed between them hug a box
 const GROUP_PAD = 28;
 const ELBOW_LANE = 20; // a loop's run, out past the boxes beside it
 const GROUP_TITLE = 34; // room above a group's boxes for its title
@@ -384,10 +385,16 @@ export function buildDiagram(input: unknown): Built {
     const s = score(swapped);
     if (s < best.score) best = { built: swapped, score: s };
   }
+  // (an edge squeezed along a box: the boxes and layers further apart, which may make room for it)
+  if (lintDiagram(best.built).issues.some((i) => i.code === 'edge-along-box')) {
+    const roomy = buildWith(input, true, true, false, false, true).built;
+    const s = score(roomy);
+    if (s < best.score) best = { built: roomy, score: s };
+  }
   return best.built;
 }
 
-export function buildWith(input: unknown, roundSkips: boolean, keepStraight = true, anyLanes = false, transpose = false): { built: Built; skips: boolean; straightened: boolean } {
+export function buildWith(input: unknown, roundSkips: boolean, keepStraight = true, anyLanes = false, transpose = false, roomy = false): { built: Built; skips: boolean; straightened: boolean } {
   let straightened = false;
   const d = readSpec(input);
   const doc = new SceneDoc();
@@ -466,7 +473,7 @@ export function buildWith(input: unknown, roundSkips: boolean, keepStraight = tr
   const rowGap = (a: string | undefined, b: string) => {
     const words = d.edges.filter((e) => e.label && ((e.from === a && e.to === b) || (e.from === b && e.to === a)));
     const need = Math.max(0, ...words.map((e) => (across ? TYPE.edge.size * 1.3 + 8 : edgeLabelWidth(e)) + 32));
-    return Math.max(ROW_GAP, need);
+    return Math.max(ROW_GAP + (roomy ? ROOM : 0), need);
   };
   const gaps = rows.map((_, r) => {
     const crossing = d.edges.filter((e) => Math.min(layer.get(e.from)!, layer.get(e.to)!) === r && Math.abs(layer.get(e.from)! - layer.get(e.to)!) === 1);
@@ -488,7 +495,7 @@ export function buildWith(input: unknown, roundSkips: boolean, keepStraight = tr
     const depth = Math.max(1, Math.ceil(most / 2));
     const frames = groupsIn(rows[r]) !== groupsIn(rows[r + 1]) || groupsIn(rows[r]) !== '' ? (GROUP_PAD * 2 + (across ? 0 : GROUP_TITLE)) * depth : 0;
     const sameGroup = groupsIn(rows[r]) === groupsIn(rows[r + 1]) && groupsIn(rows[r]) !== '' && !groupsIn(rows[r]).includes('|');
-    return Math.max(LAYER_GAP, words + 48) + (sameGroup ? 0 : frames);
+    return Math.max(LAYER_GAP + (roomy ? ROOM : 0), words + 48) + (sameGroup ? 0 : frames);
   });
 
   // place: layers along the flow, boxes across it, each layer centred

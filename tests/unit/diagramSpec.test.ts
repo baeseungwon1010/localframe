@@ -891,3 +891,10 @@ describe('a loop back across several layers', () => {
     expect(crossings(buildWith(spec, true, true, false, true).built)).toBeLessThan(crossings(buildWith(spec, true).built));
   });
 });
+
+describe('an edge squeezed along a box', () => {
+  it('gets room: the boxes and layers are drawn further apart where that clears it', () => {
+    const b = buildDiagram(JSON.parse(readFileSync(join(__dirname, '../fixtures/fuzz-roomy.json'), 'utf8')));
+    expect(lintDiagram(b).issues.filter((i) => i.code === 'edge-along-box')).toEqual([]);
+  });
+});
