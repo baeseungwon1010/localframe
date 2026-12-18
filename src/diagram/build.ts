@@ -1,5 +1,5 @@
 import { generateNKeysBetween } from 'fractional-indexing';
-import { EXPORT_FORMAT, EXPORT_VERSION, type ExportedFile, type SceneNode, type TextRun, type TextStyle } from '../../shared/schema.ts';
+import { type ANCHORS, EXPORT_FORMAT, EXPORT_VERSION, type ExportedFile, type SceneNode, type TextRun, type TextStyle } from '../../shared/schema.ts';
 import { settleLine } from '../engine/connectors.ts';
 import { CONNECTOR_COLOR, DIAGRAM_COLORS, DIAGRAM_TEXT } from '../engine/diagramColors.ts';
 import { SceneDoc } from '../engine/doc.ts';
@@ -27,6 +27,8 @@ export const TYPE = {
   note: { size: 15, weight: 400 },
   edge: { size: 15, weight: 500 },
 } as const;
+
+type Anchor = (typeof ANCHORS)[number];
 
 const MUTED_TEXT = '#55595F';
 const FONT = 'Inter';
@@ -358,7 +360,18 @@ export function buildDiagram(input: unknown): Built {
       return across ? (before ? (['top', 'top'] as const) : (['bottom', 'bottom'] as const)) : before ? (['left', 'left'] as const) : (['right', 'right'] as const);
     }
     return across ? (['right', 'left'] as const) : (['bottom', 'top'] as const);
-  });
+  }) as [Anchor, Anchor][];
+  // a decision's answers leave from its points: the outer ones from the side points facing them,
+  // the one straight on (if any) from the far point. That's how a decision reads.
+  for (const n of d.nodes) {
+    if (n.shape !== 'diamond') continue;
+    const out = d.edges.map((_, i) => i).filter((i) => d.edges[i].from === n.id && sides[i][0] === (across ? 'right' : 'bottom'));
+    if (out.length < 2 || out.length > 3) continue;
+    const order = [...out].sort((p, q) => middle(d.edges[p].to) - middle(d.edges[q].to));
+    const [first, last] = [order[0], order[order.length - 1]];
+    sides[first] = [across ? 'top' : 'left', sides[first][1]];
+    sides[last] = [across ? 'bottom' : 'right', sides[last][1]];
+  }
   // arrowheads that land on one side of a box are spread along it, in the order their other ends
   // come, so they don't merge into one (edges leaving without an arrowhead still share a trunk)
   const spread = new Map<string, number>(); // `${edge}:${end}` → where along the side

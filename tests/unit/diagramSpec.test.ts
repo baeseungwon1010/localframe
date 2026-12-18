@@ -216,3 +216,16 @@ describe('a loop back', () => {
     expect(lintDiagram(b).issues.map((i) => i.code)).not.toContain('crossings');
   });
 });
+
+describe('a decision', () => {
+  it('sends its two answers out of its side points', () => {
+    const b = buildDiagram({
+      direction: 'down',
+      nodes: [{ id: 'q', shape: 'diamond' }, 'a', 'b'],
+      edges: ['q -> a: yes', 'q -> b: no'],
+    });
+    const anchors = b.ids.edges.map((id) => b.doc.get(id)!.startBind!.anchor).sort();
+    expect(anchors).toEqual(['left', 'right']);
+    expect(lintDiagram(b).issues.filter((i) => i.level !== 'info')).toEqual([]);
+  });
+});
