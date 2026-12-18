@@ -263,16 +263,20 @@ const isStandIn = (id: string) => id.startsWith('\u0000');
 export function buildDiagram(input: unknown): Built {
   // edges that skip layers can be ordered round (stand-ins) or not: usually round is better, but
   // not always, so where there are any both are drawn and the one that reads better is kept
+  // (and likewise an edge kept straight where ends share a side: see the spread of ends)
   const first = buildWith(input, true);
-  if (!first.skips) return first.built;
-  const other = buildWith(input, false).built;
+  const ways = [first, ...(first.skips ? [buildWith(input, false)] : [])];
+  for (const [k, w] of [...ways.entries()]) if (w.straightened) ways.push(buildWith(input, k === 0, false));
+  if (ways.length === 1) return first.built;
   const score = (b: Built) =>
     // (an edge along a frame's side reads about as badly as a crossing or two, not as a box cut through)
     lintDiagram(b).issues.reduce((sum, i) => sum + (i.code === 'crossings' ? Number(i.message.split(' ')[0]) : i.code === 'edge-along-frame' ? 2 : i.level === 'warn' ? 100 : 0), 0);
-  return score(other) < score(first.built) ? other : first.built;
+  const scored = ways.map((w) => ({ built: w.built, score: score(w.built) }));
+  return scored.reduce((best, w) => (w.score < best.score ? w : best)).built;
 }
 
-function buildWith(input: unknown, roundSkips: boolean): { built: Built; skips: boolean } {
+function buildWith(input: unknown, roundSkips: boolean, keepStraight = true): { built: Built; skips: boolean; straightened: boolean } {
+  let straightened = false;
   const d = readSpec(input);
   const doc = new SceneDoc();
   const across = d.direction === 'right';
@@ -759,6 +763,17 @@ function buildWith(input: unknown, roundSkips: boolean): { built: Built; skips: 
           return at <= here ? at - 1e6 : -at;
         };
         list.sort((p, q) => key(p) - key(q));
+      }
+      // (across the flow, an end whose box is straight across from this one keeps the middle, so
+      // its edge runs straight; the others spread out either side of it)
+      // (not always better: with an edge passing steps on its way, say. So a diagram where this
+      // happened is drawn the plain way too, and the better kept)
+      const straight = alongFlow || !keepStraight ? -1 : list.findIndex((x) => Math.abs(middle(x.other) - middle(node)) < 2);
+      if (straight >= 0) {
+        straightened = true;
+        const step = Math.min(0.25, 0.35 / Math.max(1, straight, list.length - 1 - straight));
+        list.forEach((x, k) => spread.set(x.key, Math.round((0.5 + (k - straight) * step) * 1000) / 1000));
+        continue;
       }
       list.forEach((x, k) => spread.set(x.key, Math.round(((k + 1) / (list.length + 1)) * 1000) / 1000));
     }
@@ -1413,7 +1428,7 @@ function buildWith(input: unknown, roundSkips: boolean): { built: Built; skips: 
     pages: [{ id: 'page-1', name: 'Page 1', background: BACKGROUND }],
     nodes,
   };
-  return { built: { file, doc, ids: { nodes: nodeIds, edges: edgeIds, groups: groupIds }, diagram: d }, skips };
+  return { built: { file, doc, ids: { nodes: nodeIds, edges: edgeIds, groups: groupIds }, diagram: d }, skips, straightened };
 }
 
 function resized(n: SceneNode, width: number, height: number): SceneNode {

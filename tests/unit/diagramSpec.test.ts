@@ -520,3 +520,15 @@ describe('an edge whose last stretch lies along a frame', () => {
     expect(lintDiagram(buildDiagram(spec)).issues.map((i) => i.code)).not.toContain('edge-along-frame');
   });
 });
+
+describe('an edge to the box straight under, sharing its side', () => {
+  it('keeps the middle and runs straight', () => {
+    const b = buildDiagram({
+      direction: 'down',
+      nodes: ['new', 'paid', 'packed', 'shipped', 'cancelled', 'refunded'],
+      edges: ['new -> paid: pay', 'paid -> packed', 'packed -> shipped', 'new -> cancelled: cancel', 'paid -> cancelled', 'shipped -> refunded', 'cancelled -> refunded'],
+    });
+    const line = [...b.doc.all()].find((n) => n.type === 'LINE' && n.startBind?.nodeId === b.ids.nodes.get('new') && n.endBind?.nodeId === b.ids.nodes.get('paid'))!;
+    expect(linePoints(line).length).toBe(2);
+  });
+});
