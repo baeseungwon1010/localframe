@@ -212,6 +212,13 @@ export function buildDiagram(input: unknown): Built {
     for (const id of even) made.set(id, resized(made.get(id)!, w, made.get(id)!.height));
   }
 
+  // every box an even size, so its middle falls on a whole pixel and a straight edge between two
+  // middles doesn't kink by half a pixel
+  for (const [id, n] of made) {
+    const [w, h] = [Math.ceil(n.width / 2) * 2, Math.ceil(n.height / 2) * 2];
+    if (w !== n.width || h !== n.height) made.set(id, resized(n, w, h));
+  }
+
   // boxes in one layer share their size along the flow, so the layers line up
   for (const row of rows) {
     const along = Math.max(...row.map((id) => (across ? made.get(id)!.width : made.get(id)!.height)));

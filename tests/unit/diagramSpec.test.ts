@@ -288,3 +288,14 @@ describe('runs along a frame', () => {
     }
   });
 });
+
+describe('box sizes', () => {
+  it('are even, so a straight edge between two middles has no half-pixel kink', () => {
+    const b = buildDiagram({ direction: 'down', nodes: ['a: Try it again', { id: 'q', text: 'Is it a bug?', shape: 'diamond' }, { id: 'e', text: 'Start here', shape: 'ellipse' }], edges: ['e -> a', 'a -> q'] });
+    for (const id of b.ids.nodes.values()) {
+      const n = b.doc.get(id)!;
+      expect(n.width % 2, n.name).toBe(0);
+      expect(n.height % 2, n.name).toBe(0);
+    }
+  });
+});
