@@ -47,6 +47,8 @@ const GroupSpec = z
     title: z.string().trim().max(80).optional(),
     nodes: z.array(text(80)).max(200).optional(),
     role: z.enum(ROLES).optional(),
+    /** The group this one is drawn inside (a subnet in a VPC, say). */
+    in: text(80).optional(),
   })
   .strict();
 
@@ -68,7 +70,7 @@ export type Role = (typeof ROLES)[number];
 
 export type SpecNode = { id: string; text: string; note?: string; shape: Shape; role: Role; group?: string };
 export type SpecEdge = { from: string; to: string; label?: string; dashed: boolean; arrow: 'end' | 'both' | 'none' };
-export type SpecGroup = { id: string; title?: string; role: Role };
+export type SpecGroup = { id: string; title?: string; role: Role; in?: string };
 export type Diagram = {
   title?: string;
   subtitle?: string;
@@ -116,7 +118,7 @@ export function readSpec(input: unknown): Diagram {
   const groups: SpecGroup[] = [];
   for (const g of spec.groups ?? []) {
     if (groups.some((o) => o.id === g.id)) problems.push(`groups: "${g.id}" is listed twice`);
-    groups.push({ id: g.id, ...(g.title ? { title: g.title } : {}), role: g.role ?? 'muted' });
+    groups.push({ id: g.id, ...(g.title ? { title: g.title } : {}), role: g.role ?? 'muted', ...(g.in ? { in: g.in } : {}) });
     for (const id of g.nodes ?? []) {
       const n = byId.get(id);
       if (!n) problems.push(`groups.${g.id}: no node "${id}"`);
@@ -126,6 +128,19 @@ export function readSpec(input: unknown): Diagram {
   }
   for (const n of nodes) {
     if (n.group && !groups.some((g) => g.id === n.group)) groups.push({ id: n.group, title: n.group, role: 'muted' });
+  }
+  for (const g of groups) {
+    if (!g.in) continue;
+    if (!groups.some((o) => o.id === g.in)) problems.push(`groups.${g.id}: no group "${g.in}" to be in`);
+    // (a group can't end up inside itself)
+    const seen = new Set([g.id]);
+    for (let at = groups.find((o) => o.id === g.in); at; at = at.in ? groups.find((o) => o.id === at!.in) : undefined) {
+      if (seen.has(at.id)) {
+        problems.push(`groups.${g.id}: is inside itself`);
+        break;
+      }
+      seen.add(at.id);
+    }
   }
 
   const edges: SpecEdge[] = [];
@@ -155,4 +170,11 @@ export function readSpec(input: unknown): Diagram {
     edges,
     groups,
   };
+}
+
+/** The groups a group is drawn inside, outermost first, ending with the group itself. */
+export function groupPath(d: Pick<Diagram, 'groups'>, id: string | undefined): string[] {
+  const out: string[] = [];
+  for (let g = d.groups.find((o) => o.id === id); g && !out.includes(g.id); g = g.in ? d.groups.find((o) => o.id === g!.in) : undefined) out.unshift(g.id);
+  return out;
 }

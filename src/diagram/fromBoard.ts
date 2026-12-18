@@ -47,7 +47,7 @@ export function specFromBoard(doc: SceneDoc, ids: string[]): DiagramSpec {
     holders
       .filter((h) => inside(rect(b), rect(h)))
       .sort((p, q) => rect(p).width * rect(p).height - rect(q).width * rect(q).height)[0];
-  const groups = new Map<string, { id: string; title?: string; role?: Role }>();
+  const groups = new Map<string, { id: string; title?: string; role?: Role; in?: string }>();
   const groupFor = (h: SceneNode) => {
     let g = groups.get(h.id);
     if (!g) {
@@ -59,6 +59,28 @@ export function specFromBoard(doc: SceneDoc, ids: string[]): DiagramSpec {
     }
     return g.id;
   };
+  // a frame inside another frame: its group is in that one's (which is a group even with no boxes
+  // straight in it), outer groups listed first
+  function nestGroups() {
+    for (let grew = true; grew; ) {
+      grew = false;
+      for (const hid of [...groups.keys()]) {
+        const h = holders.find((o) => o.id === hid)!;
+        const parent = holders
+          .filter((o) => o !== h && inside(rect(h), rect(o)))
+          .sort((p, q) => rect(p).width * rect(p).height - rect(q).width * rect(q).height)[0];
+        if (!parent || groups.get(hid)!.in) continue;
+        if (!groups.has(parent.id)) grew = true;
+        groups.get(hid)!.in = groupFor(parent);
+      }
+    }
+    const depth = (g: { in?: string }): number => {
+      const up = [...groups.values()].find((o) => o.id === g.in);
+      return up ? 1 + depth(up) : 0;
+    };
+    return [...groups.values()].sort((a, b) => depth(a) - depth(b));
+  }
+
   // a group's title: the words along its top, at the left (or moved to the right, clear of an edge)
   const used = new Set<string>();
   function titleIn(h: SceneNode): string | undefined {
@@ -139,7 +161,7 @@ export function specFromBoard(doc: SceneDoc, ids: string[]): DiagramSpec {
     direction: sideways > upright ? 'right' : 'down',
     nodes: nodes.length ? nodes : [],
     ...(edges.length ? { edges } : {}),
-    ...(groups.size ? { groups: [...groups.values()] } : {}),
+    ...(groups.size ? { groups: nestGroups() } : {}),
   };
 }
 

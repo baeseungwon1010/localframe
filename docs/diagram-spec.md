@@ -43,7 +43,7 @@ An AI in a chat (with no tools to run) can still hand over a finished diagram:
   notes), so write one when you can; use this for charts that already exist.
   Some marks have no match and are drawn plainly: `--o` and `--x` ends as arrowheads, `==>` as
   a normal line, `{{hexagon}}` and `[[subroutine]]` as boxes. A node listed inside a subgraph
-  belongs to it, wherever it was first used.
+  belongs to it, wherever it was first used, and a subgraph inside another is a group inside that one.
 
 - **Back from a board.** In the editor, *Copy as diagram spec* (right-click, or the command
   palette) copies the selection, or the whole page, as a spec: its boxes, connectors, groups and
@@ -128,8 +128,10 @@ A string or an object.
 
 ### Groups
 
-`{ "id", "title", "nodes": [...], "role" }`. A frame around the boxes, with its title inside the
-top. The role tints the frame (`muted`, grey, if left out).
+`{ "id", "title", "nodes": [...], "role", "in" }`. A frame around the boxes, with its title inside
+the top. The role tints the frame (`muted`, grey, if left out). `in` names a group this one is
+drawn inside (a subnet in a VPC, a QA stage in a release): the outer frame goes round the inner
+one and its own boxes. A group can hold only groups, with no boxes of its own.
 
 ## What makes a good diagram
 

@@ -51,3 +51,23 @@ describe('a board read back as a spec', () => {
     expect(meaning(specFromBoard(b.doc, top(b)))).toEqual(meaning(spec));
   });
 });
+
+describe('a group inside another', () => {
+  it('comes back inside it', () => {
+    const spec = {
+      direction: 'down' as const,
+      nodes: ['main', 'cut', 'rc', 'test', 'tag'],
+      edges: ['main -> cut', 'cut -> rc', 'rc -> test', 'test -> tag'],
+      groups: [
+        { id: 'release', title: 'Release', nodes: ['cut', 'tag'] },
+        { id: 'qa', title: 'QA', nodes: ['rc', 'test'], in: 'release' },
+      ],
+    };
+    const b = buildDiagram(spec);
+    const back = specFromBoard(b.doc, [...b.doc.all()].filter((n) => n.parentId === null).map((n) => n.id));
+    expect(back.groups).toEqual([
+      { id: 'release', title: 'Release' },
+      { id: 'qa', title: 'QA', in: 'release' },
+    ]);
+  });
+});

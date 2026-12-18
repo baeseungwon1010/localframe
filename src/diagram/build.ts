@@ -11,7 +11,7 @@ import { createNode, solid } from '../engine/nodes.ts';
 import { layoutText } from '../engine/text.ts';
 import { crossCount, lintDiagram } from './lint.ts';
 import { shapeVector } from '../engine/vector.ts';
-import { type Diagram, type SpecNode, readSpec } from './spec.ts';
+import { type Diagram, type SpecNode, groupPath, readSpec } from './spec.ts';
 
 /**
  * Turns a diagram spec into a localframe file: boxes sized to their words, laid out in layers
@@ -148,6 +148,7 @@ function orderLayers(d: Diagram, layer: Map<string, number>, standIns: boolean):
   const rows: string[][] = Array.from({ length: count }, () => []);
   for (const n of d.nodes) rows[layer.get(n.id)!].push(n.id);
   const groupOf = new Map(d.nodes.map((n) => [n.id, n.group]));
+  const pathOf = (id: string) => groupPath(d, groupOf.get(id));
   const input = new Map(d.nodes.map((n, i) => [n.id, i]));
   // an edge that skips layers passes through those between: a stand-in in each keeps a place for
   // it, so the boxes there are ordered round it and not across it (taken out again at the end)
@@ -179,16 +180,21 @@ function orderLayers(d: Diagram, layer: Map<string, number>, standIns: boolean):
     };
     const key = new Map(row.map((id, i) => [id, bary(id) ?? i]));
     row.sort((a, b) => key.get(a)! - key.get(b)! || input.get(a)! - input.get(b)!);
-    // a group's boxes side by side, where its first box falls
-    const seen: string[] = [];
-    for (const id of row) {
-      const g = groupOf.get(id);
-      if (g && seen.some((s) => groupOf.get(s) === g)) {
-        const last = seen.map((s) => groupOf.get(s)).lastIndexOf(g);
-        seen.splice(last + 1, 0, id);
-      } else seen.push(id);
+    // a group's boxes side by side, where its first box falls: the innermost groups first, then
+    // the groups they're in, so each holds together inside the next
+    const depth = Math.max(0, ...row.map((id) => pathOf(id).length));
+    for (let level = depth; level >= 1; level--) {
+      const key = (id: string) => pathOf(id)[level - 1];
+      const seen: string[] = [];
+      for (const id of row) {
+        const g = key(id);
+        if (g && seen.some((s) => key(s) === g)) {
+          const last = seen.map(key).lastIndexOf(g);
+          seen.splice(last + 1, 0, id);
+        } else seen.push(id);
+      }
+      row.splice(0, row.length, ...seen);
     }
-    row.splice(0, row.length, ...seen);
   };
   for (let sweep = 0; sweep < 4; sweep++) {
     const down = sweep % 2 === 0;
@@ -257,6 +263,18 @@ function buildWith(input: unknown, roundSkips: boolean): { built: Built; skips: 
   const rows = placing.map((row) => row.filter((id) => !isStandIn(id)));
   const skips = d.edges.some((e) => Math.abs(layer.get(e.from)! - layer.get(e.to)!) > 1);
   const groupOf = new Map(d.nodes.map((n) => [n.id, n.group]));
+  const pathOf = (id: string) => groupPath(d, groupOf.get(id));
+  // room across the flow between two boxes side by side for the frames between them: each frame
+  // closed after the first and opened before the second (and a title, going right, for each opened)
+  const framesBetween = (a: string | undefined, b: string) => {
+    const [pa, pb] = [a ? pathOf(a) : [], pathOf(b)];
+    let c = 0;
+    while (c < pa.length && c < pb.length && pa[c] === pb[c]) c++;
+    const [closed, opened] = [pa.length - c, pb.length - c];
+    if (!a) return across ? opened * GROUP_TITLE : 0;
+    if (closed + opened === 0) return 0;
+    return Math.max(2, closed + opened) * GROUP_PAD + (across ? opened * GROUP_TITLE : 0);
+  };
 
   // going down, boxes share one width (ellipses and diamonds keep their own), so the column of
   // steps reads as one and the edges between them run straight
@@ -298,7 +316,17 @@ function buildWith(input: unknown, roundSkips: boolean): { built: Built; skips: 
     const words = Math.max(0, ...crossing.filter((e) => e.label).map((e) => (across ? edgeLabelWidth(e) : TYPE.edge.size * 1.3) * (fanned(e) ? 2 : 1) + (fanned(e) ? 40 : 0)));
     // leaving or entering a group: room for the frames on both sides
     const groupsIn = (row: string[] | undefined) => [...new Set((row ?? []).map((id) => groupOf.get(id) ?? ''))].sort().join('|');
-    const frames = groupsIn(rows[r]) !== groupsIn(rows[r + 1]) || groupsIn(rows[r]) !== '' ? GROUP_PAD * 2 + (across ? 0 : GROUP_TITLE) : 0;
+    // (room for each frame an edge across the gap goes out of or into, a pair at a time)
+    const boundaries = (a: string, b: string) => {
+      const [pa, pb] = [pathOf(a), pathOf(b)];
+      let c = 0;
+      while (c < pa.length && c < pb.length && pa[c] === pb[c]) c++;
+      return pa.length + pb.length - 2 * c;
+    };
+    const [here, next] = [rows[r] ?? [], rows[r + 1] ?? []];
+    const most = Math.max(0, ...here.map((a) => Math.min(...next.map((b) => boundaries(a, b)))), ...next.map((b) => Math.min(...here.map((a) => boundaries(a, b)))));
+    const depth = Math.max(1, Math.ceil(most / 2));
+    const frames = groupsIn(rows[r]) !== groupsIn(rows[r + 1]) || groupsIn(rows[r]) !== '' ? (GROUP_PAD * 2 + (across ? 0 : GROUP_TITLE)) * depth : 0;
     const sameGroup = groupsIn(rows[r]) === groupsIn(rows[r + 1]) && groupsIn(rows[r]) !== '' && !groupsIn(rows[r]).includes('|');
     return Math.max(LAYER_GAP, words + 48) + (sameGroup ? 0 : frames);
   });
@@ -315,13 +343,9 @@ function buildWith(input: unknown, roundSkips: boolean): { built: Built; skips: 
     const spans: number[] = [];
     let acrossAt = 0;
     row.forEach((id, i) => {
-      const g = groupOf.get(id);
-      const prev = i > 0 ? groupOf.get(row[i - 1]) : undefined;
       // a new group needs room for its frame and title
       // (a group's title sits above its boxes, so it takes room across the flow only when that is down the page)
-      const title = across && g ? GROUP_TITLE : 0;
-      if (i > 0) acrossAt += ROW_GAP + (g !== prev ? GROUP_PAD * 2 + title : 0);
-      else acrossAt += title;
+      acrossAt += (i > 0 ? ROW_GAP : 0) + framesBetween(i > 0 ? row[i - 1] : undefined, id);
       spans.push(acrossAt);
       acrossAt += size(id);
     });
@@ -344,8 +368,7 @@ function buildWith(input: unknown, roundSkips: boolean): { built: Built; skips: 
     const size = (p: Placed) => (across ? p.height : p.width);
     const gapBefore = (row: string[], i: number) => {
       if (i === 0) return 0;
-      const [g, prev] = [groupOf.get(row[i]), groupOf.get(row[i - 1])];
-      return ROW_GAP + (g !== prev ? GROUP_PAD * 2 + (across && g ? GROUP_TITLE : 0) : 0);
+      return ROW_GAP + framesBetween(row[i - 1], row[i]);
     };
     const lay = ordered.layers;
     const links = [
@@ -434,7 +457,7 @@ function buildWith(input: unknown, roundSkips: boolean): { built: Built; skips: 
     let moved = false;
     for (const { id: g, rect: r } of groupRects(d, placed)) {
       for (const p of [...placed.values()]) {
-        if (groupOf.get(p.id) === g) continue;
+        if (isStandIn(p.id) ? false : pathOf(p.id).includes(g)) continue;
         const gap = ROW_GAP / 2;
         if (!(p.x < r.x + r.width + gap && r.x < p.x + p.width + gap && p.y < r.y + r.height + gap && r.y < p.y + p.height + gap)) continue;
         const row = placing[p.layer];
@@ -454,6 +477,8 @@ function buildWith(input: unknown, roundSkips: boolean): { built: Built; skips: 
     for (let i = 0; i < frames.length && !moved; i++) {
       for (let j = i + 1; j < frames.length && !moved; j++) {
         const [a, b] = [frames[i].rect, frames[j].rect];
+        // (one inside the other is meant to be)
+        if (groupPath(d, frames[i].id).includes(frames[j].id) || groupPath(d, frames[j].id).includes(frames[i].id)) continue;
         const gap = ROW_GAP / 2;
         if (!(a.x < b.x + b.width + gap && b.x < a.x + a.width + gap && a.y < b.y + b.height + gap && b.y < a.y + a.height + gap)) continue;
         const [aStart, aSize, bStart, bSize] = across ? [a.y, a.height, b.y, b.height] : [a.x, a.width, b.x, b.width];
@@ -461,11 +486,11 @@ function buildWith(input: unknown, roundSkips: boolean): { built: Built; skips: 
         const [still, mover, by] = bStart + bSize / 2 >= aStart + aSize / 2 ? [frames[i], frames[j], aStart + aSize + gap - bStart] : [frames[j], frames[i], bStart + bSize + gap - aStart];
         if (by <= 0) continue;
         for (const row of placing) {
-          const first = row.findIndex((id) => groupOf.get(id) === mover.id);
+          const first = row.findIndex((id) => pathOf(id).includes(mover.id));
           if (first < 0) continue;
           // the rest of the row moves with it, unless it belongs to the group staying put
           for (const id of row.slice(first)) {
-            if (groupOf.get(id) === still.id) continue;
+            if (pathOf(id).includes(still.id)) continue;
             const q = placed.get(id)!;
             placed.set(id, across ? { ...q, y: q.y + by } : { ...q, x: q.x + by });
           }
@@ -1190,16 +1215,32 @@ function textNode(doc: SceneDoc, characters: string, size: number, weight: numbe
 }
 
 /** Each group's frame around its boxes (before the final move), with room above for its title. */
+/** Each group's frame round its boxes and the frames of the groups in it; outer groups first. */
 function groupRects(d: Diagram, placed: Map<string, Placed>) {
-  return d.groups.flatMap((g) => {
-    const members = d.nodes.filter((n) => n.group === g.id).map((n) => placed.get(n.id)!);
-    if (!members.length) return [];
+  const rects = new Map<string, Rect | null>();
+  const rectOf = (id: string): Rect | null => {
+    if (rects.has(id)) return rects.get(id)!;
+    rects.set(id, null); // (guards a loop of groups, which readSpec rejects anyway)
+    const g = d.groups.find((o) => o.id === id)!;
+    const members: Rect[] = [
+      ...d.nodes.filter((n) => n.group === id).map((n) => placed.get(n.id)!),
+      ...d.groups.filter((o) => o.in === id).flatMap((o) => rectOf(o.id) ?? []),
+    ];
+    if (!members.length) return null;
     const x = Math.min(...members.map((m) => m.x)) - GROUP_PAD;
     const y = Math.min(...members.map((m) => m.y)) - GROUP_PAD - (g.title ? GROUP_TITLE : 0);
     const right = Math.max(...members.map((m) => m.x + m.width)) + GROUP_PAD;
     const bottom = Math.max(...members.map((m) => m.y + m.height)) + GROUP_PAD;
-    return [{ id: g.id, title: g.title, rect: { x, y, width: right - x, height: bottom - y } }];
-  });
+    const r = { x, y, width: right - x, height: bottom - y };
+    rects.set(id, r);
+    return r;
+  };
+  return [...d.groups]
+    .sort((a, b) => groupPath(d, a.id).length - groupPath(d, b.id).length)
+    .flatMap((g) => {
+      const rect = rectOf(g.id);
+      return rect ? [{ id: g.id, title: g.title, rect }] : [];
+    });
 }
 
 /** One colour seen through another laid over it at an opacity (#rrggbb). */

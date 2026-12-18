@@ -71,6 +71,17 @@ describe('Mermaid flowcharts', () => {
     expect(spec.nodes).toEqual([{ id: 'a', group: 'S' }, { id: 'b', group: 'S' }, { id: 'c' }]);
   });
 
+  it('keep a subgraph inside the one it is written in', () => {
+    const spec = specFromMermaid(`flowchart TD
+      subgraph release [Release]
+        cut
+        subgraph qa [QA]
+          rc --> test
+        end
+      end`);
+    expect(spec.groups).toEqual([{ id: 'release', title: 'Release' }, { id: 'qa', title: 'QA', in: 'release' }]);
+  });
+
   it('take the title from front matter', () => {
     expect(specFromMermaid('---\ntitle: "Deploy flow"\n---\nflowchart LR\n a --> b').title).toBe('Deploy flow');
     expect(specFromMermaid('flowchart LR\n a --> b').title).toBeUndefined();

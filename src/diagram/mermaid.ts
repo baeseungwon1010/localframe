@@ -3,7 +3,7 @@ import type { DiagramSpec, Shape } from './spec.ts';
 /**
  * Mermaid flowcharts read as diagram specs, so a chart someone already has (or an AI wrote in
  * Mermaid) is drawn by our builder. Only what a spec can say is kept: nodes and their shapes,
- * edges with their words, dashes and arrowheads, subgraphs as groups (the innermost one), the
+ * edges with their words, dashes and arrowheads, subgraphs as groups (one inside another too), the
  * direction. Styling (classDef, style, linkStyle, click) is dropped.
  */
 
@@ -26,7 +26,7 @@ export function specFromMermaid(text: string): DiagramSpec {
 
   const nodes = new Map<string, { id: string; text?: string; shape?: Shape; group?: string }>();
   const edges: NonNullable<DiagramSpec['edges']> = [];
-  const groups: { id: string; title?: string }[] = [];
+  const groups: { id: string; title?: string; in?: string }[] = [];
   const open: string[] = []; // subgraphs we're inside, innermost last
 
   const touch = (id: string, text?: string, shape?: Shape) => {
@@ -46,7 +46,9 @@ export function specFromMermaid(text: string): DiagramSpec {
         const m = /^([\p{L}\p{N}_-]+)\s*\[\s*(?:"([^"]*)"|([^\]]*))\s*\]$/u.exec(sub[1].trim());
         const id = clip(m ? m[1] : sub[1].trim().replace(/^"|"$/g, ''), 80);
         const title = m ? (m[2] ?? m[3]).trim() : id;
-        groups.push({ id, ...(title ? { title: clip(cleanText(title), 80) } : {}) });
+        // (one inside another is drawn inside it)
+        const parent = open[open.length - 1];
+        groups.push({ id, ...(title ? { title: clip(cleanText(title), 80) } : {}), ...(parent ? { in: parent } : {}) });
         open.push(id);
         continue;
       }
@@ -60,8 +62,12 @@ export function specFromMermaid(text: string): DiagramSpec {
   }
   if (!nodes.size) throw new Error('The flowchart has no nodes.');
 
-  // empty subgraphs are dropped
+  // empty subgraphs are dropped (one holding only subgraphs isn't empty)
   const used = new Set([...nodes.values()].map((n) => n.group).filter(Boolean));
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const g of groups) if (g.in && used.has(g.id) && !used.has(g.in)) used.add(g.in), (grew = true);
+  }
   return {
     ...(title ? { title: clip(title, 120) } : {}),
     direction: dir === 'LR' || dir === 'RL' ? 'right' : 'down',

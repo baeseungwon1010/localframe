@@ -3,6 +3,7 @@ import { linePoints } from '../engine/geometry.ts';
 import { labelNode } from '../engine/labels.ts';
 import { type Point, type Rect, apply } from '../engine/math.ts';
 import type { Built } from './build.ts';
+import { groupPath } from './spec.ts';
 
 /**
  * What a reader would trip over, measured on the built diagram: words too small to read at the
@@ -58,6 +59,17 @@ export function lintDiagram(b: Built): { issues: Issue[]; size: { width: number;
   const frames = [...b.ids.groups].map(([g, id]) => [g, box(id)] as const);
   for (let i = 0; i < frames.length; i++) {
     for (let j = i + 1; j < frames.length; j++) {
+      const [a, c] = [frames[i], frames[j]];
+      // a group inside another is drawn inside it, all of it
+      const inner = groupPath(d, a[0]).includes(c[0]) ? a : groupPath(d, c[0]).includes(a[0]) ? c : null;
+      if (inner) {
+        const outer = inner === a ? c : a;
+        const [r, o] = [inner[1], outer[1]];
+        if (r.x < o.x || r.y < o.y || r.x + r.width > o.x + o.width || r.y + r.height > o.y + o.height) {
+          issues.push({ level: 'warn', code: 'group-overlap', message: `Group "${inner[0]}" is in "${outer[0]}" but isn't drawn inside it. Report it: the builder draws a group inside the one it's in.`, at: inner[0] });
+        }
+        continue;
+      }
       if (overlap(frames[i][1], frames[j][1], 0)) {
         issues.push({ level: 'warn', code: 'group-overlap', message: `Groups "${frames[i][0]}" and "${frames[j][0]}" overlap: their boxes share layers of the flow. Put each group's boxes in a run of steps of their own, or drop one of the groups.`, at: frames[i][0] });
       }
@@ -68,7 +80,7 @@ export function lintDiagram(b: Built): { issues: Issue[]; size: { width: number;
   const groupOfBox = new Map(d.nodes.map((n) => [b.ids.nodes.get(n.id)!, n.group]));
   for (const [g, frame] of frames) {
     for (const other of boxes) {
-      if (groupOfBox.get(other.id) !== g && overlap(frame, other, 0)) {
+      if (!groupPath(d, groupOfBox.get(other.id)).includes(g) && overlap(frame, other, 0)) {
         issues.push({ level: 'warn', code: 'box-in-group', message: `"${specOf.get(other.id)}" is drawn inside group "${g}" but isn't in it. Put it in the group, or list it apart from the group's nodes.`, at: specOf.get(other.id) });
       }
     }

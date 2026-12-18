@@ -1,0 +1,20 @@
+flowchart TD
+    dev[Commit on feature branch] --> pr{PR approved?}
+    pr -->|no| dev
+    pr -->|yes| main[Merge to main]
+    subgraph release [Release]
+        direction TB
+        cut[Cut release branch]
+        subgraph qa [QA]
+            rc[Tag RC] --> test{Tests pass?}
+        end
+        cut --> rc
+        test -->|yes| tag[Tag vX.Y.Z]
+    end
+    main --> cut
+    test -->|no| fix[Fix on release branch]
+    fix --> rc
+    fix -.-> main
+    tag --> deploy([Deploy to prod])
+    tag -.->|backport| main
+    hotfix[Hotfix branch] -.-> tag

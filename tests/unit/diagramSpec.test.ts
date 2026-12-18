@@ -379,3 +379,31 @@ describe('a chain with a loop back along it', () => {
     expect(mid('done')).toBe(mid('enter'));
   });
 });
+
+describe('a group inside another', () => {
+  it('is drawn inside it, round its own boxes', () => {
+    const b = buildDiagram({
+      direction: 'down',
+      nodes: ['main', 'cut', 'rc', 'test', 'tag'],
+      edges: ['main -> cut', 'cut -> rc', 'rc -> test', 'test -> tag'],
+      groups: [
+        { id: 'release', title: 'Release', nodes: ['cut', 'tag'] },
+        { id: 'qa', title: 'QA', nodes: ['rc', 'test'], in: 'release' },
+      ],
+    });
+    const frame = (g: string) => b.doc.get(b.ids.groups.get(g)!)!;
+    const [outer, inner] = [frame('release'), frame('qa')];
+    expect(inner.x).toBeGreaterThan(outer.x);
+    expect(inner.y).toBeGreaterThan(outer.y);
+    expect(inner.x + inner.width).toBeLessThan(outer.x + outer.width);
+    expect(inner.y + inner.height).toBeLessThan(outer.y + outer.height);
+    // drawn behind the inner one
+    expect((outer.order ?? '') < (inner.order ?? '')).toBe(true);
+    expect(lintDiagram(b).issues.map((i) => i.code)).not.toContain('group-overlap');
+  });
+
+  it('must be in a group there is', () => {
+    expect(() => buildDiagram({ nodes: ['a'], groups: [{ id: 'g', nodes: ['a'], in: 'nope' }] })).toThrow(/no group "nope"/);
+    expect(() => buildDiagram({ nodes: ['a'], groups: [{ id: 'g', nodes: ['a'], in: 'h' }, { id: 'h', in: 'g' }] })).toThrow(/inside itself/);
+  });
+});
