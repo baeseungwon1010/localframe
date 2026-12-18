@@ -1,0 +1,53 @@
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { buildDiagram } from '../../src/diagram/build.ts';
+import { specFromBoard } from '../../src/diagram/fromBoard.ts';
+import { readSpec } from '../../src/diagram/spec.ts';
+
+/** What a spec says, without the names it gives things (they're made up again on the way back). */
+function meaning(spec: unknown) {
+  const d = readSpec(spec);
+  const text = new Map(d.nodes.map((n) => [n.id, n.text]));
+  const group = new Map(d.groups.map((g) => [g.id, g.title ?? g.id]));
+  return {
+    direction: d.direction,
+    nodes: d.nodes.map((n) => [n.text, n.note ?? '', n.shape, n.role, n.group ? group.get(n.group) : '']).sort(),
+    edges: d.edges.map((e) => [text.get(e.from), text.get(e.to), e.label ?? '', e.dashed, e.arrow]).sort(),
+  };
+}
+
+const top = (b: ReturnType<typeof buildDiagram>) => b.doc.children(null);
+
+describe('a board read back as a spec', () => {
+  it('says what the spec it was drawn from said', () => {
+    const spec = {
+      title: 'Checkout',
+      subtitle: 'From cart to receipt',
+      direction: 'right' as const,
+      groups: [{ id: 'pay', title: 'Payment', nodes: ['charge', 'ok'] }],
+      nodes: [
+        { id: 'cart', text: 'Cart', note: 'Up to 50 items', shape: 'pill' as const },
+        { id: 'charge', text: 'Charge card', role: 'primary' as const },
+        { id: 'ok', text: 'Paid?', shape: 'diamond' as const },
+        { id: 'db', text: 'Orders', shape: 'cylinder' as const },
+        { id: 'fail', text: 'Show error', role: 'danger' as const },
+        { id: 'memo', text: 'Retries go through the queue', shape: 'note' as const },
+      ],
+      edges: ['cart -> charge: pay', 'charge -> ok', 'ok -> db: yes', 'ok --> fail: no', 'db <-> cart', 'memo -- charge'],
+    };
+    const b = buildDiagram(spec);
+    const back = specFromBoard(b.doc, top(b));
+    expect(back.title).toBe('Checkout');
+    expect(back.subtitle).toBe('From cart to receipt');
+    expect(meaning(back)).toEqual(meaning(spec));
+    // and it draws again
+    expect(() => buildDiagram(back)).not.toThrow();
+  });
+
+  it.each(readdirSync(join(import.meta.dirname, '../fixtures/diagrams')).filter((f) => f.endsWith('.json')))('round-trips %s', (f) => {
+    const spec = JSON.parse(readFileSync(join(import.meta.dirname, '../fixtures/diagrams', f), 'utf8'));
+    const b = buildDiagram(spec);
+    expect(meaning(specFromBoard(b.doc, top(b)))).toEqual(meaning(spec));
+  });
+});
