@@ -167,9 +167,13 @@ const shrink = (r: Rect, d: number): Rect => ({ x: r.x + d, y: r.y + d, width: M
  */
 function elbowAvoiding(doc: SceneDoc, line: SceneNode, ends: Binding[], a: Point, da: Point, padA: number, b: Point, db: Point, padB: number): Point[] {
   const simple = elbowRoute(a, da, padA, b, db, padB);
-  const all = obstaclesFor(doc, line);
-  if (!all.length) return simple;
   const bound = new Set(ends.map((e) => e.nodeId));
+  // a shape around a connected one (a backdrop, a group's frame) is crossed, not gone round:
+  // as an obstacle it would leave no way in at all
+  const boundRects = [...bound].map((id) => (doc.get(id) ? doc.worldBounds(id) : null)).filter((r): r is Rect => !!r);
+  const encloses = (o: Rect, r: Rect) => o.x <= r.x && o.y <= r.y && o.x + o.width >= r.x + r.width && o.y + o.height >= r.y + r.height;
+  const all = obstaclesFor(doc, line).filter((o) => bound.has(o.id) || !boundRects.some((r) => encloses(o.rect, r)));
+  if (!all.length) return simple;
   const others = all.filter((o) => !bound.has(o.id)).map((o) => shrink(o.rect, -2));
   // the connected shapes only matter between the two short stubs that leave them
   const own = all.filter((o) => bound.has(o.id)).map((o) => shrink(o.rect, 1));

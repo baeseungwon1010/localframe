@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ExportedFileSchema, validateTree } from '../../shared/schema.ts';
 import { buildDiagram } from '../../src/diagram/build.ts';
+import { settleLine } from '../../src/engine/connectors.ts';
 import { lintDiagram } from '../../src/diagram/lint.ts';
 import { readSpec } from '../../src/diagram/spec.ts';
 
@@ -187,6 +188,9 @@ describe('edges in a grouped diagram', () => {
       nodes: ['client', 'gw', 'auth', 'orders', 'catalog', 'users', 'db', 'pay'],
       edges: ['client <-> gw', 'gw <-> auth', 'gw <-> orders', 'gw <-> catalog', 'auth <-> users', 'orders <-> db', 'catalog <-> db', 'orders <-> pay', 'users <-> db'],
     });
+    expect(lintDiagram(b).issues.map((i) => i.code)).not.toContain('edge-through-box');
+    // and still when routed again in the app, with the frames there (a box moved, say)
+    for (const id of b.ids.edges) b.doc.set(settleLine(b.doc, b.doc.get(id)!));
     expect(lintDiagram(b).issues.map((i) => i.code)).not.toContain('edge-through-box');
   });
 });
