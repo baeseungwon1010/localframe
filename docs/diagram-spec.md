@@ -44,7 +44,9 @@ An AI in a chat (with no tools to run) can still hand over a finished diagram:
   Some marks have no match and are drawn plainly: `--o` and `--x` ends as arrowheads, `==>` as
   a normal line, `{{hexagon}}` and `[[subroutine]]` as boxes. A node listed inside a subgraph
   belongs to it, wherever it was first used, and a subgraph inside another is a group inside that one.
-  An edge to a subgraph goes to its first node, and one from it leaves its last.
+  An edge to a subgraph goes to its first node, and one from it leaves its last. The newer
+  `A@{ shape: diam, label: "Ok?" }` form reads too (shapes without a match are boxes), and
+  `A ~~~ B` draws no edge.
   A state diagram (`stateDiagram-v2`) reads too: states and transitions with their words, `[*]` as
   Start and End, a composite state as a group, `<<choice>>` as a decision, descriptions and notes
   as a state's note.

@@ -324,9 +324,25 @@ const SHAPE_OPENERS: [open: string, close: string, shape: Shape | undefined][] =
   ['>', ']', 'chevron'],
 ];
 
+// the shapes named in A@{ shape: ... } (some have several names); the rest are drawn as boxes
+const NAMED_SHAPES: Record<string, Shape> = Object.fromEntries(
+  (
+    [
+      ['pill', 'stadium terminal pill'],
+      ['ellipse', 'circle circ sm-circ small-circle dbl-circ double-circle fr-circ framed-circle f-circ filled-circle cross-circ stop start'],
+      ['diamond', 'diam diamond decision question'],
+      ['cylinder', 'cyl cylinder db database h-cyl das horizontal-cylinder lin-cyl disk lined-cylinder'],
+      ['document', 'doc document lin-doc lined-document docs documents st-doc stacked-document tag-doc tagged-document'],
+      ['parallelogram', 'lean-r lean-right in-out lean-l lean-left out-in'],
+      ['chevron', 'odd'],
+      ['note', 'brace comment brace-l brace-r braces'],
+    ] as [Shape, string][]
+  ).flatMap(([shape, names]) => names.split(' ').map((n) => [n, shape])),
+);
+
 // an edge, with its words in either of Mermaid's two places: A -- words --> B, or A -->|words| B
 const LINK_WORDS = /^(<)?(--|==|-\.)\s+(.+?)\s+(-{2,}|={2,}|\.-)(>|o|x)?/;
-const LINK = /^(<)?(-\.+-|-{2,}|={2,})(>|o|x)?(?:\s*\|([^|]*)\|)?/;
+const LINK = /^(<)?(-\.+-|-{2,}|={2,}|~{3,})(>|o|x)?(?:\s*\|([^|]*)\|)?/;
 
 type Touch = (id: string, text?: string, shape?: Shape) => void;
 
@@ -345,7 +361,17 @@ function readChain(stmt: string, touch: Touch, edges: NonNullable<DiagramSpec['e
       rest = rest.replace(/^:::[\w-]+/, '');
       let text: string | undefined;
       let shape: Shape | undefined;
-      for (const [open, close, s] of SHAPE_OPENERS) {
+      // A@{ shape: diam, label: "Ok?" }: the newer way to say a node's shape
+      const at = /^@\{((?:[^}"]|"[^"]*")*)\}/.exec(rest);
+      if (at) {
+        rest = rest.slice(at[0].length);
+        for (const m of at[1].matchAll(/([\w-]+)\s*:\s*("[^"]*"|[^,]*)/g)) {
+          const v = m[2].trim().replace(/^"|"$/g, '');
+          if (m[1] === 'label') text = cleanText(v);
+          if (m[1] === 'shape') shape = NAMED_SHAPES[v.toLowerCase()];
+        }
+      }
+      for (const [open, close, s] of at ? [] : SHAPE_OPENERS) {
         if (!rest.startsWith(open)) continue;
         const inner = rest.slice(open.length);
         const quoted = /^\s*"([^"]*)"\s*/.exec(inner);
@@ -366,7 +392,8 @@ function readChain(stmt: string, touch: Touch, edges: NonNullable<DiagramSpec['e
 
   let from = readNodes();
   while (rest.trim()) {
-    rest = rest.trimStart();
+    // (A e1@--> B names the edge, for styling: dropped)
+    rest = rest.trimStart().replace(/^[\w-]+@(?=[-=<~])/, '');
     const w = LINK_WORDS.exec(rest);
     const m = w ?? LINK.exec(rest);
     if (!m) throw fail();
@@ -376,6 +403,11 @@ function readChain(stmt: string, touch: Touch, edges: NonNullable<DiagramSpec['e
     const dashed = m[0].includes('.');
     rest = rest.slice(m[0].length);
     const to = readNodes();
+    // (A ~~~ B only places them: no edge is drawn)
+    if (m[0].includes('~')) {
+      from = to;
+      continue;
+    }
     const label = words ? clip(cleanText(words.replace(/^"|"$/g, '')), 80) : '';
     for (const a of from) {
       for (const b of to) {

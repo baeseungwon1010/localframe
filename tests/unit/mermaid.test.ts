@@ -163,4 +163,17 @@ describe('Mermaid flowcharts', () => {
       { from: 'Hand', to: 'Closed' }, { from: 'Notify', to: 'Closed' },
     ]));
   });
+
+  it('read the newer A@{ shape } nodes, named edges and links that only place nodes', () => {
+    const spec = specFromMermaid(`flowchart LR
+      A@{ shape: stadium, label: "Start" } e1@--> B@{ shape: diam, label: "Valid, really?" }
+      B --> C@{ shape: cyl }
+      A ~~~ C`);
+    expect(spec.nodes).toEqual([
+      { id: 'A', text: 'Start', shape: 'pill' },
+      { id: 'B', text: 'Valid, really?', shape: 'diamond' },
+      { id: 'C', shape: 'cylinder' },
+    ]);
+    expect(spec.edges).toEqual([{ from: 'A', to: 'B' }, { from: 'B', to: 'C' }]);
+  });
 });
