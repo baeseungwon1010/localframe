@@ -138,7 +138,11 @@ export function specFromBoard(doc: SceneDoc, ids: string[]): DiagramSpec {
     });
     if (!lifelines.length) return null;
     const lanes = lifelines.map((l) => ({ box: doc.get(l.startBind!.nodeId)!, x: world(l)[0].x, line: l })).filter((l) => l.box).sort((p, q) => p.x - q.x);
-    const lane = (x: number) => lanes.findIndex((l) => Math.abs(l.x - x) < 2);
+    // (a message may stop at the side of a busy participant's bar, a little off its lifeline)
+    const lane = (x: number) => {
+      const near = lanes.map((l, k) => [Math.abs(l.x - x), k] as const).sort((p, q) => p[0] - q[0])[0];
+      return near && near[0] < 28 ? near[1] : -1;
+    };
     const steps: { y: number; order: number; edge: Exclude<NonNullable<DiagramSpec['edges']>[number], string> }[] = [];
     const taken = new Set<string>(lanes.map((l) => l.line.id));
     const nodes = lanes.map((l, k) => nodeOf(l.box, k));
@@ -172,6 +176,15 @@ export function specFromBoard(doc: SceneDoc, ids: string[]): DiagramSpec {
         steps.push({ y: p[0].y, order: 0, edge: { block: branch.kind as (typeof BRANCHES)[number], ...(branch.label ? { label: branch.label } : {}) } });
       }
     }
+    // busy participants: narrow bars on their lifelines, from where each is set going to where it's done
+    for (const n of all) {
+      if (n.type !== 'RECTANGLE' || words(n) || n.width > 16 || !n.fills.some((p) => p.visible)) continue;
+      const r = rect(n);
+      const k = lanes.findIndex((l) => l.x >= r.x - 1 && l.x <= r.x + r.width + 1);
+      if (k < 0) continue;
+      steps.push({ y: r.y, order: 2, edge: { activate: id(k) } });
+      steps.push({ y: r.y + r.height, order: 2, edge: { deactivate: id(k) } });
+    }
     // the notes: over the lifelines they cover (the nearest, where they cover none)
     for (const n of all) {
       if (!n.sticky || !words(n)) continue;
@@ -179,7 +192,8 @@ export function specFromBoard(doc: SceneDoc, ids: string[]): DiagramSpec {
       const over = lanes.flatMap((l, k) => (l.x >= r.x && l.x <= r.x + r.width ? [k] : []));
       const near = lanes.map((l, k) => [Math.abs(l.x - (r.x + r.width / 2)), k] as const).sort((p, q) => p[0] - q[0])[0][1];
       const cols = over.length ? [over[0], over[over.length - 1]].filter((k, i, a) => a.indexOf(k) === i) : [near];
-      steps.push({ y: r.y, order: 1, edge: { note: clip(words(n).replace(/\s+/g, ' '), 300), over: cols.length === 1 ? id(cols[0]) : cols.map(id) } });
+      // (after a bar ending where it starts)
+      steps.push({ y: r.y, order: 3, edge: { note: clip(words(n).replace(/\s+/g, ' '), 300), over: cols.length === 1 ? id(cols[0]) : cols.map(id) } });
     }
     // the messages: lines between two lifelines, or out from one and back to it
     for (const l of lines) {

@@ -379,7 +379,9 @@ describe('Mermaid sequence diagrams', () => {
     expect(spec.nodes).toEqual([{ id: 'U', text: 'Shopper', shape: 'pill' }, { id: 'DB', shape: 'cylinder' }, 'W']);
     expect(spec.edges).toEqual([
       { from: 'U', to: 'W', label: '1. Order now' },
+      { activate: 'W' },
       { from: 'W', to: 'U', label: '2. Done', style: 'dashed' },
+      { deactivate: 'W' },
       { from: 'W', to: 'DB', label: '3. Save' },
       { from: 'W', to: 'W', label: '4. Check' },
       { from: 'U', to: 'W', label: '5. Chat', arrow: 'both' },
@@ -389,6 +391,7 @@ describe('Mermaid sequence diagrams', () => {
       { from: 'W', to: 'DB', label: '6. Retry', style: 'dashed' },
       { block: 'else' },
       { block: 'end' },
+      { activate: 'W' },
     ]);
   });
 

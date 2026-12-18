@@ -655,8 +655,8 @@ const SEQ_ID = String.raw`[^\s:;,+<>()-][^\s:;,+<>()]*?`;
 
 /**
  * A sequence diagram: its participants in the order they're named or first speak, each message in
- * turn, its notes, and its blocks (loop, alt, opt, par...) with their branches. Activations, and
- * boxes round participants, are dropped.
+ * turn, its notes, its blocks (loop, alt, opt, par...) with their branches, and when each
+ * participant is busy (activations). Boxes round participants are dropped.
  */
 function specFromMermaidSequence(lines: string[], title: string | undefined): DiagramSpec {
   const nodes = new Map<string, { id: string; text?: string; shape?: Shape }>();
@@ -671,7 +671,7 @@ function specFromMermaidSequence(lines: string[], title: string | undefined): Di
     return nodes.get(id)!;
   };
   const arrows = SEQ_ARROWS.map((a) => a.mark.replace(/[()+.]/g, '\\$&')).join('|');
-  const message = new RegExp(`^(${SEQ_ID})\\s*(${arrows})\\s*[+-]?\\s*(${SEQ_ID})\\s*(?::\\s*(.*))?$`, 'u');
+  const message = new RegExp(`^(${SEQ_ID})\\s*(${arrows})\\s*([+-]?)\\s*(${SEQ_ID})\\s*(?::\\s*(.*))?$`, 'u');
   for (const stmt of lines.slice(1)) {
     const t = /^title\s*:?\s*(.+)$/i.exec(stmt);
     if (t) {
@@ -719,14 +719,23 @@ function specFromMermaidSequence(lines: string[], title: string | undefined): Di
       }
       continue;
     }
-    if (/^(activate|deactivate|destroy|links?|properties|details)\b/i.test(stmt)) continue;
+    const busy = /^(activate|deactivate)\s+(.+)$/i.exec(stmt);
+    if (busy) {
+      const id = touch(busy[2]).id;
+      edges.push(busy[1].toLowerCase() === 'activate' ? { activate: id } : { deactivate: id });
+      continue;
+    }
+    if (/^(destroy|links?|properties|details)\b/i.test(stmt)) continue;
     const m = message.exec(stmt);
     if (m) {
       const way = SEQ_ARROWS.find((a) => a.mark === m[2])!;
-      const [from, to] = [touch(m[1]), touch(m[3])];
-      const words = m[4] ? cleanText(m[4]) : '';
+      const [from, to] = [touch(m[1]), touch(m[4])];
+      const words = m[5] ? cleanText(m[5]) : '';
       const label = clip(numbered ? `${numbered++}. ${words}`.trim() : words, 80);
       edges.push({ from: from.id, to: to.id, ...(label ? { label } : {}), ...(way.dashed ? { style: 'dashed' as const } : {}), ...(way.arrow ? { arrow: way.arrow } : {}) });
+      // (+ sets the one it's sent to going; - is the sender answering, done)
+      if (m[3] === '+') edges.push({ activate: to.id });
+      if (m[3] === '-') edges.push({ deactivate: from.id });
       continue;
     }
     throw new Error(`Can't read this line of the sequence diagram: ${stmt}`);

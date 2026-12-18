@@ -51,6 +51,9 @@ const EdgeSpec = z.union([
       over: z.union([text(80), z.array(text(80)).min(1).max(2)]),
     })
     .strict(),
+  // (in a sequence: a participant busy from here, and no longer)
+  z.object({ activate: text(80) }).strict(),
+  z.object({ deactivate: text(80) }).strict(),
   // (in a sequence: a block of messages, a loop or one of two ways, its branches, and its end)
   z
     .object({
@@ -98,7 +101,9 @@ export type SpecStep =
   | { note: string; over: string[] }
   | { open: (typeof OPENS)[number]; label?: string }
   | { branch: (typeof BRANCHES)[number]; label?: string }
-  | { end: true };
+  | { end: true }
+  | { activate: string }
+  | { deactivate: string };
 export type Diagram = {
   title?: string;
   subtitle?: string;
@@ -236,6 +241,13 @@ export function readSpec(input: unknown): Diagram {
     for (const id of over) if (!byId.has(id)) problems.push(`edges: no node "${id}" for a note over`);
     steps.push({ note: text, over });
   };
+  // (a participant busy, a bar on its lifeline, from one step to another)
+  const mark = (on: boolean, who: string) => {
+    const word = on ? 'activate' : 'deactivate';
+    if (kind !== 'sequence') problems.push(`edges: "${word}" marks a participant busy, in a sequence ("kind": "sequence")`);
+    if (!byId.has(who)) problems.push(`edges: no node "${who}" to ${word}`);
+    steps.push(on ? { activate: who } : { deactivate: who });
+  };
   let open = 0;
   const block = (word: string, label: string | undefined) => {
     const w = word.toLowerCase() as (typeof BLOCKS)[number];
@@ -268,6 +280,19 @@ export function readSpec(input: unknown): Diagram {
     }
     if (typeof raw === 'object' && 'block' in raw) {
       block(raw.block, raw.label);
+      continue;
+    }
+    const busy = typeof raw === 'string' ? /^(activate|deactivate)\s+(\S.*)$/i.exec(raw) : null;
+    if (busy) {
+      mark(busy[1].toLowerCase() === 'activate', busy[2].trim());
+      continue;
+    }
+    if (typeof raw === 'object' && 'activate' in raw) {
+      mark(true, raw.activate);
+      continue;
+    }
+    if (typeof raw === 'object' && 'deactivate' in raw) {
+      mark(false, raw.deactivate);
       continue;
     }
     const b = typeof raw === 'string' && !/<->|<--|<-|-->|->|--/.test(raw) ? BLOCK.exec(raw) : null;

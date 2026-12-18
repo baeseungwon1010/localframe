@@ -59,8 +59,8 @@ An AI in a chat (with no tools to run) can still hand over a finished diagram:
   its own label) with how many on each end, a parent marked by a hollow arrowhead, and a namespace
   as a group. A sequence diagram (`sequenceDiagram`) reads as a sequence: its participants and
   actors, messages (`->>` a call, `-->>` a reply, `-x` and `-)` drawn as arrows), notes, and
-  blocks (`loop`, `alt`/`else`, `opt`, `par`/`and`, `critical`, `break`); `autonumber` numbers the
-  messages, and activations and `box`es are dropped. A mind map (`mindmap`)
+  blocks (`loop`, `alt`/`else`, `opt`, `par`/`and`, `critical`, `break`), and activations (`->>+`,
+  `-->>-`, `activate`); `autonumber` numbers the messages, and `box`es are dropped. A mind map (`mindmap`)
   reads as a tree from left to right: each topic joined by a plain line to the one it's indented under.
 
 - **Back from a board.** In the editor, *Copy as diagram spec* (right-click, or the command
@@ -183,6 +183,8 @@ lifeline. Two more kinds of line go among the edges:
   `loop`, `alt` (one of several ways), `opt` (only if), `par` (at the same time), `critical` or
   `break`; inside an `alt`, `"else: declined"` starts the next way (`and` in a `par`, `option` in
   a `critical`). Blocks go inside blocks. (Or `{ "block": "loop", "label": "every minute" }`.)
+- `"activate b"` marks b busy from there (straight after a message to b, from that message), a bar
+  on its lifeline, up to `"deactivate b"` (straight after a message from b, at that message).
 
 ```json
 {

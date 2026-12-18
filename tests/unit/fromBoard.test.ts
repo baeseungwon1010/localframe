@@ -118,7 +118,11 @@ describe('a sequence', () => {
           ? [text(x).get(x.edges[s.message].from), text(x).get(x.edges[s.message].to), x.edges[s.message].label ?? '', x.edges[s.message].dashed, x.edges[s.message].arrow]
           : 'note' in s
             ? ['note', s.note, s.over.map((id) => text(x).get(id))]
-            : s,
+            : 'activate' in s
+              ? ['activate', text(x).get(s.activate)]
+              : 'deactivate' in s
+                ? ['deactivate', text(x).get(s.deactivate)]
+                : s,
       );
     expect(say(e)).toEqual(say(d));
     expect(e.nodes.map((n) => [n.text, n.shape])).toEqual(d.nodes.map((n) => [n.text, n.shape]));

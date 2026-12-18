@@ -84,3 +84,24 @@ describe('a sequence spec', () => {
     expect(lintDiagram(b).issues.filter((i) => i.level === 'warn')).toEqual([]);
   });
 });
+
+describe('a busy participant', () => {
+  it('has a bar on its lifeline, and messages meet it at its side', () => {
+    const b = buildDiagram({ kind: 'sequence', nodes: ['a', 'b'], edges: ['a -> b: ask', 'activate b', 'b -> b: think', 'b --> a: answer', 'deactivate b'] });
+    const bars = [...b.doc.all()].filter((n) => n.name === 'b busy');
+    expect(bars).toHaveLength(1);
+    const r = b.doc.worldBounds(bars[0].id);
+    const ends = b.ids.edges.map((id) => linePoints(b.doc.get(id)!).map((p) => apply(b.doc.world(id), p)));
+    // from the ask to the answer
+    expect(r.y).toBeCloseTo(ends[0][0].y, 0);
+    expect(r.y + r.height).toBeCloseTo(ends[2][0].y, 0);
+    // the ask stops at the bar's left side, the answer leaves from it
+    expect(ends[0].at(-1)!.x).toBeCloseTo(r.x, 0);
+    expect(ends[2][0].x).toBeCloseTo(r.x, 0);
+  });
+
+  it('is said in a spec as activate and deactivate', () => {
+    expect(readSpec({ kind: 'sequence', nodes: ['a'], edges: ['activate a', { deactivate: 'a' }] }).steps).toEqual([{ activate: 'a' }, { deactivate: 'a' }]);
+    expect(() => readSpec({ nodes: ['a'], edges: ['activate a'] })).toThrow(/in a sequence/);
+  });
+});
