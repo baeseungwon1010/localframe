@@ -42,7 +42,7 @@ An AI in a chat (with no tools to run) can still hand over a finished diagram:
   edge words, dashes, arrowheads, subgraphs as groups. Styling is dropped, but a node's class or
   fill says its role: a class named like `error` or a red fill is `danger`, a blue one `primary`. A spec says more (roles,
   notes), so write one when you can; use this for charts that already exist.
-  Some marks have no match and are drawn plainly: `--o` and `--x` ends as arrowheads, `==>` as
+  Some marks have no match and are drawn plainly: `--o` and `--x` ends (and `o--o`, `x--x`) as arrowheads, `==>` as
   a normal line, `{{hexagon}}` and `[[subroutine]]` as boxes. A node listed inside a subgraph
   belongs to it, wherever it was first used, and a subgraph inside another is a group inside that one.
   An edge to a subgraph goes to its first node, and one from it leaves its last. The newer

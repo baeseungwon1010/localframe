@@ -728,8 +728,9 @@ const NAMED_SHAPES: Record<string, Shape> = Object.fromEntries(
 );
 
 // an edge, with its words in either of Mermaid's two places: A -- words --> B, or A -->|words| B
-const LINK_WORDS = /^(<)?(--|==|-\.)\s+(.+?)\s+(-{2,}|={2,}|\.-)(>|o|x)?/;
-const LINK = /^(<)?(-\.+-|-{2,}|={2,}|~{3,})(>|o|x)?(?:\s*\|([^|]*)\|)?/;
+// (an end may be an arrowhead, a circle or a cross: o--o and x--x mark both ends)
+const LINK_WORDS = /^(<|o|x)?(--|==|-\.)\s+(.+?)\s+(-{2,}|={2,}|\.-)(>|o|x)?/;
+const LINK = /^(<|o|x)?(-\.+-|-{2,}|={2,}|~{3,})(>|o|x)?(?:\s*\|([^|]*)\|)?/;
 
 type Touch = (id: string, text?: string, shape?: Shape) => void;
 

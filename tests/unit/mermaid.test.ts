@@ -318,3 +318,14 @@ describe('leaving a group where everything in it leads on', () => {
     expect(flow.edges).toContainEqual(expect.objectContaining({ from: 'a', to: 'c' }));
   });
 });
+
+describe('links marked at both ends', () => {
+  it('reads o--o and x--x as arrowheads both ways', () => {
+    const spec = specFromMermaid('flowchart LR\n  A o--o B\n  B x--x C\n  C o-- words --o D');
+    expect(spec.edges).toEqual([
+      { from: 'A', to: 'B', arrow: 'both' },
+      { from: 'B', to: 'C', arrow: 'both' },
+      { from: 'C', to: 'D', label: 'words', arrow: 'both' },
+    ]);
+  });
+});
