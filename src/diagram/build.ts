@@ -100,7 +100,10 @@ function layers(d: Diagram, strictBands = false): { layer: Map<string, number>; 
       })
       .map((n) => n.id),
   );
-  const ordering = (e: Diagram['edges'][number]) => e.from !== e.to && e.arrow !== 'none' && !aside.has(e.from) && !aside.has(e.to);
+  // (where every edge is a plain line, an ER diagram say, they're followed anyway, as written:
+  // otherwise every box would stand in one long row)
+  const plainOnly = d.edges.every((e) => e.arrow === 'none' || e.from === e.to);
+  const ordering = (e: Diagram['edges'][number]) => e.from !== e.to && (e.arrow !== 'none' || plainOnly) && !aside.has(e.from) && !aside.has(e.to);
   d.edges.forEach((e, i) => ordering(e) && out.get(e.from)!.push({ to: e.to, i }));
   // edges that close a loop are turned round for layering (depth-first, in the order given). The
   // solid edges go first: a dashed one is the way back more often than not (a retry, a backport),
@@ -407,6 +410,12 @@ export function buildWith(input: unknown, roundSkips: boolean, keepStraight = tr
   // room between layers for the words on the edges that cross the gap
   const edgeLabelWidth = (e: Diagram['edges'][number]) =>
     e.label ? layoutText(textStyle(e.label, TYPE.edge.size, TYPE.edge.weight, { autoResize: 'width' }), null).width : 0;
+  // room between two boxes side by side in a layer: more where a line with words joins them
+  const rowGap = (a: string | undefined, b: string) => {
+    const words = d.edges.filter((e) => e.label && ((e.from === a && e.to === b) || (e.from === b && e.to === a)));
+    const need = Math.max(0, ...words.map((e) => (across ? TYPE.edge.size * 1.3 + 8 : edgeLabelWidth(e)) + 32));
+    return Math.max(ROW_GAP, need);
+  };
   const gaps = rows.map((_, r) => {
     const crossing = d.edges.filter((e) => Math.min(layer.get(e.from)!, layer.get(e.to)!) === r && Math.abs(layer.get(e.from)! - layer.get(e.to)!) === 1);
     // words on a fan of edges sit on the last half of the gap (after the shared trunk), so they need twice the room
@@ -445,7 +454,7 @@ export function buildWith(input: unknown, roundSkips: boolean, keepStraight = tr
     row.forEach((id, i) => {
       // a new group needs room for its frame and title
       // (a group's title sits above its boxes, so it takes room across the flow only when that is down the page)
-      acrossAt += (i > 0 ? ROW_GAP : 0) + framesBetween(i > 0 ? row[i - 1] : undefined, id);
+      acrossAt += (i > 0 ? rowGap(row[i - 1], id) : 0) + framesBetween(i > 0 ? row[i - 1] : undefined, id);
       spans.push(acrossAt);
       acrossAt += size(id);
     });
@@ -470,7 +479,7 @@ export function buildWith(input: unknown, roundSkips: boolean, keepStraight = tr
     const size = (p: Placed) => (across ? p.height : p.width);
     const gapBefore = (row: string[], i: number) => {
       if (i === 0) return 0;
-      return ROW_GAP + framesBetween(row[i - 1], row[i]);
+      return rowGap(row[i - 1], row[i]) + framesBetween(row[i - 1], row[i]);
     };
     const lay = ordered.layers;
     const links = [
@@ -758,8 +767,8 @@ export function buildWith(input: unknown, roundSkips: boolean, keepStraight = tr
         const want = Math.round(start(prev) + size(prev) / 2 - size(p) / 2);
         if (Math.abs(want - start(p)) < 1) return;
         // (room beside it in its step)
-        const lo = i > 0 ? start(placed.get(row[i - 1])!) + size(placed.get(row[i - 1])!) + ROW_GAP : -Infinity;
-        const hi = i + 1 < row.length ? start(placed.get(row[i + 1])!) - ROW_GAP : Infinity;
+        const lo = i > 0 ? start(placed.get(row[i - 1])!) + size(placed.get(row[i - 1])!) + rowGap(row[i - 1], id) : -Infinity;
+        const hi = i + 1 < row.length ? start(placed.get(row[i + 1])!) - rowGap(id, row[i + 1]) : Infinity;
         if (want < lo || want + size(p) > hi) return;
         placed.set(id, across ? { ...p, y: want } : { ...p, x: want });
         if (clash() > before) placed.set(id, p);

@@ -833,3 +833,21 @@ describe('an edge through words that already passes a group title', () => {
     expect(lintDiagram(b).issues.filter((i) => i.code === 'edge-over-words')).toEqual([]);
   });
 });
+
+describe('plain lines', () => {
+  it('leave room for their words between boxes side by side', () => {
+    const b = buildDiagram(JSON.parse(readFileSync(join(__dirname, '../fixtures/diagrams/b-org2.json'), 'utf8')));
+    expect(lintDiagram(b).issues.filter((i) => i.code === 'edge-over-words' || i.code === 'words-hidden')).toEqual([]);
+    for (const l of [...b.doc.all()].filter((n) => n.type === 'LINE' && n.label)) {
+      const [p, q] = linePoints(l).map((w) => apply(b.doc.world(l.id), w));
+      const run = Math.hypot(q.x - p.x, q.y - p.y);
+      // (a straight line between two boxes in one row is longer than its words)
+      if (Math.abs(p.y - q.y) < 1) expect(run).toBeGreaterThan(100);
+    }
+  });
+  it('are followed, as written, where every edge is one: no single long row', () => {
+    const b = buildDiagram(specFromMermaid(readFileSync(join(__dirname, '../fixtures/diagrams/j-er.mmd'), 'utf8')));
+    const boxes = [...b.ids.nodes.values()].map((id) => b.doc.worldBounds(id));
+    expect(new Set(boxes.map((r) => Math.round(r.y))).size).toBeGreaterThan(1);
+  });
+});
