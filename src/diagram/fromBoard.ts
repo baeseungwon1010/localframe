@@ -59,14 +59,16 @@ export function specFromBoard(doc: SceneDoc, ids: string[]): DiagramSpec {
     }
     return g.id;
   };
-  // a group's title: the words at its top left
+  // a group's title: the words along its top, at the left (or moved to the right, clear of an edge)
   const used = new Set<string>();
   function titleIn(h: SceneNode): string | undefined {
     const r = rect(h);
-    const t = titles.find((t) => {
-      const q = rect(t);
-      return q.x >= r.x && q.x < r.x + 40 && q.y >= r.y && q.y < r.y + 30;
-    });
+    const t = titles
+      .filter((t) => {
+        const q = rect(t);
+        return q.x >= r.x && q.x + q.width <= r.x + r.width && q.y >= r.y && q.y < r.y + 30;
+      })
+      .sort((a, b) => rect(a).x - rect(b).x)[0];
     if (!t) return undefined;
     used.add(t.id);
     return t.text!.characters.trim();
