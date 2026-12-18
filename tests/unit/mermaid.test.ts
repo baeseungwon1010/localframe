@@ -8,8 +8,8 @@ describe('Mermaid flowcharts', () => {
     expect(isMermaid('flowchart LR\n  a --> b')).toBe(true);
     expect(isMermaid('%% a comment\ngraph TD;\nA-->B')).toBe(true);
     expect(isMermaid('---\ntitle: x\n---\nflowchart TB\na-->b')).toBe(true);
-    expect(isMermaid('sequenceDiagram\nA->>B: hi')).toBe(false);
     expect(isMermaid('{"nodes":["a"]}')).toBe(false);
+    expect(isMermaid('flow of work\na then b')).toBe(false);
   });
 
   it('read as a spec: shapes, words, dashes, arrowheads, chains and &', () => {
@@ -89,7 +89,8 @@ describe('Mermaid flowcharts', () => {
 
   it('name the line they cannot read', () => {
     expect(() => specFromMermaid('flowchart TD\n  A --> ')).toThrow(/A -->/);
-    expect(() => specFromMermaid('pie\n "a": 1')).toThrow(/Mermaid flowchart/);
+    expect(() => specFromMermaid('pie\n "a": 1')).toThrow(/pie isn't drawn here/);
+    expect(() => specFromMermaid('flow of work\n a then b')).toThrow(/Not a Mermaid flowchart/);
   });
 
   it('keep an edge from a node back to itself', () => {
@@ -344,5 +345,12 @@ describe('more of what Mermaid writes', () => {
     expect(nodes.find((n) => n.id === 'Shape')!.note).toBe('«interface»');
     expect(nodes.find((n) => n.id === 'Bag')!.note).toBe('+List<int> ids, +add(x)');
     expect(spec.edges).toEqual([{ from: 'Shape', to: 'Odd Name', arrow: 'start', label: 'extends' }]);
+  });
+});
+
+describe('Mermaid charts of other kinds', () => {
+  it('are recognised, and answered with what is drawn', () => {
+    expect(isMermaid('sequenceDiagram\n  A->>B: hi')).toBe(true);
+    expect(() => specFromMermaid('sequenceDiagram\n  A->>B: hi')).toThrow(/sequenceDiagram isn't drawn here/);
   });
 });

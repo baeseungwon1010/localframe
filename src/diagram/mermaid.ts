@@ -11,11 +11,13 @@ type Role = NonNullable<Extract<DiagramSpec['nodes'][number], object>['role']>;
  */
 
 const HEADER = /^(?:flowchart|graph)(?:\s+(TB|TD|BT|LR|RL))?\s*;?\s*$/i;
+// (Mermaid charts of other kinds: known, so they get a clear answer rather than a parse error)
+const OTHER_HEADER = /^(sequenceDiagram|gantt|pie|journey|gitGraph|timeline|quadrantChart|requirementDiagram|C4\w+|sankey(?:-beta)?|xychart(?:-beta)?|block(?:-beta)?|packet(?:-beta)?|kanban|architecture(?:-beta)?|radar(?:-beta)?|treemap(?:-beta)?)\b/;
 
 /** Whether text looks like a Mermaid chart we read (its first real line is the header). */
 export function isMermaid(text: string): boolean {
   const first = meaningfulLines(text)[0];
-  return !!first && [HEADER, STATE_HEADER, ER_HEADER, CLASS_HEADER, MINDMAP_HEADER].some((h) => h.test(first));
+  return !!first && [HEADER, STATE_HEADER, ER_HEADER, CLASS_HEADER, MINDMAP_HEADER, OTHER_HEADER].some((h) => h.test(first));
 }
 
 /** The spec a Mermaid chart says. Throws an Error naming the line it can't read. */
@@ -27,6 +29,8 @@ export function specFromMermaid(text: string): DiagramSpec {
   if (ER_HEADER.test(lines[0] ?? '')) return specFromMermaidER(lines, title);
   if (CLASS_HEADER.test(lines[0] ?? '')) return specFromMermaidClass(lines, title);
   if (MINDMAP_HEADER.test(lines[0] ?? '')) return specFromMermaidMindmap(text, title);
+  const other = OTHER_HEADER.exec(lines[0] ?? '');
+  if (other) throw new Error(`A Mermaid ${other[1]} isn't drawn here: flowcharts, state, ER and class diagrams and mind maps are. Write it as a flowchart, or as a diagram spec.`);
   const head = HEADER.exec(lines[0] ?? '');
   if (!head) throw new Error('Not a Mermaid flowchart: it should start with "flowchart TD" or "flowchart LR" (or "stateDiagram-v2", "erDiagram", "classDiagram", "mindmap").');
   const dir = (head[1] ?? 'TD').toUpperCase();
