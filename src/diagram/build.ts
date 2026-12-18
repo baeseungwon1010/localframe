@@ -97,7 +97,7 @@ function layers(d: Diagram): { layer: Map<string, number>; back: Set<number> } {
       })
       .map((n) => n.id),
   );
-  const ordering = (e: Diagram['edges'][number]) => e.arrow !== 'none' && !aside.has(e.from) && !aside.has(e.to);
+  const ordering = (e: Diagram['edges'][number]) => e.from !== e.to && e.arrow !== 'none' && !aside.has(e.from) && !aside.has(e.to);
   d.edges.forEach((e, i) => ordering(e) && out.get(e.from)!.push({ to: e.to, i }));
   // edges that close a loop are turned round for layering (depth-first, in the order given). The
   // solid edges go first: a dashed one is the way back more often than not (a retry, a backport),
@@ -683,6 +683,9 @@ function buildWith(input: unknown, roundSkips: boolean, keepStraight = true): { 
   const sides = d.edges.map((e, i) => {
     const la = layer.get(e.from)!;
     const lb = layer.get(e.to)!;
+    // back to itself: a loop round its far corner, out of one side and back into the other
+    // (bottom right: where the flow leaves and loops back go round)
+    if (e.from === e.to) return across ? (['bottom', 'right'] as const) : (['right', 'bottom'] as const);
     // side by side in one step: the facing sides (named, so ends sharing a side are spread)
     if (la === lb) {
       const before = middle(e.from) < middle(e.to);
@@ -777,6 +780,14 @@ function buildWith(input: unknown, roundSkips: boolean, keepStraight = true): { 
       }
       list.forEach((x, k) => spread.set(x.key, Math.round(((k + 1) / (list.length + 1)) * 1000) / 1000));
     }
+    // (a loop back to itself goes round the corner, clear of the side's other ends)
+    d.edges.forEach((e, i) => {
+      if (e.from !== e.to) return;
+      // (out from the middle of the side the flow doesn't use, in near the corner of the one it
+      // does: far enough apart for a loop to show, whatever the shape)
+      spread.set(`${i}:a`, 0.55);
+      spread.set(`${i}:b`, 0.8);
+    });
     // an edge between two boxes side by side runs straight across: an end moved along its side
     // takes the other end with it, where that end's side has room and nothing else on it
     d.edges.forEach((e, i) => {

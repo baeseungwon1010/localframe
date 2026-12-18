@@ -158,7 +158,6 @@ export function readSpec(input: unknown): Diagram {
       e = { from: raw.from, to: raw.to, ...(raw.label ? { label: raw.label } : {}), dashed: raw.style === 'dashed', arrow: raw.arrow ?? 'end' };
     }
     for (const end of [e.from, e.to]) if (!byId.has(end)) problems.push(`edges: no node "${end}"`);
-    if (e.from === e.to) problems.push(`edges: "${e.from}" leads to itself`);
     edges.push(e);
   }
   if (problems.length) throw new Error(problems.join('\n'));

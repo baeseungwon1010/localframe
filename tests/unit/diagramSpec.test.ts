@@ -532,3 +532,15 @@ describe('an edge to the box straight under, sharing its side', () => {
     expect(linePoints(line).length).toBe(2);
   });
 });
+
+describe('an edge back to the same box', () => {
+  it('is drawn as a loop round its corner, outside it', () => {
+    const b = buildDiagram({ direction: 'right', nodes: ['a', 'tests', 'c'], edges: ['a -> tests', 'tests -> tests: flaky', 'tests -> c'] });
+    const id = b.ids.nodes.get('tests')!;
+    const box = b.doc.worldBounds(id);
+    const line = [...b.doc.all()].find((n) => n.type === 'LINE' && n.startBind?.nodeId === id && n.endBind?.nodeId === id)!;
+    const pts = linePoints(line).map((p) => apply(b.doc.world(line.id), p));
+    // every bend lies outside the box
+    for (const p of pts.slice(1, -1)) expect(p.x > box.x + box.width || p.y > box.y + box.height).toBe(true);
+  });
+});

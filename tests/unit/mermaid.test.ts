@@ -91,4 +91,9 @@ describe('Mermaid flowcharts', () => {
     expect(() => specFromMermaid('flowchart TD\n  A --> ')).toThrow(/A -->/);
     expect(() => specFromMermaid('pie\n "a": 1')).toThrow(/Mermaid flowchart/);
   });
+
+  it('keep an edge from a node back to itself', () => {
+    const spec = specFromMermaid('flowchart LR\n  t[Tests] -- flaky --> t');
+    expect(spec.edges).toEqual([{ from: 't', to: 't', label: 'flaky' }]);
+  });
 });
