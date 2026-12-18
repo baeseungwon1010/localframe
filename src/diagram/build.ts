@@ -1411,6 +1411,24 @@ export function buildWith(input: unknown, roundSkips: boolean, keepStraight = tr
           stepOff();
           continue;
         }
+        // (nor may the stretch past the bend come to lie along a side it was clear of)
+        const hugs = (w: Point[], i: number) => {
+          const [a, c] = [w[i], w[i + 1]];
+          if (!a || !c) return false;
+          const up = Math.abs(a.x - c.x) < 0.5;
+          const at = up ? a.x : a.y;
+          const [lo, hi] = up ? [Math.min(a.y, c.y), Math.max(a.y, c.y)] : [Math.min(a.x, c.x), Math.max(a.x, c.x)];
+          return frames.some((o) => {
+            const [oLo, oHi] = up ? [o.y, o.y + o.height] : [o.x, o.x + o.width];
+            const os = up ? [o.x, o.x + o.width] : [o.y, o.y + o.height];
+            return Math.min(hi, oHi) - Math.max(lo, oLo) >= 24 && os.some((v) => Math.abs(at - v) < NEAR);
+          });
+        };
+        const past = k === 0 ? j + 1 : j - 1;
+        if (hugs(trial, past) && !hugs(pts, past)) {
+          stepOff();
+          continue;
+        }
         pts.splice(0, pts.length, ...trial);
         moved = true;
       }

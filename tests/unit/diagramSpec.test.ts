@@ -935,3 +935,10 @@ describe('boxes swapped about without stand-ins', () => {
     expect(crossings(buildDiagram(spec))).toBeLessThan(crossings(buildWith(spec, true, true, false, true).built));
   });
 });
+
+describe('an end stretch moved off a frame side', () => {
+  it('does not leave the stretch past its bend along another side', () => {
+    const b = buildDiagram(JSON.parse(readFileSync(join(__dirname, '../fixtures/fuzz-hug-past-bend.json'), 'utf8')));
+    expect(lintDiagram(b).issues.filter((i) => i.code === 'edge-along-frame')).toEqual([]);
+  });
+});
