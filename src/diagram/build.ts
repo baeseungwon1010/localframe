@@ -300,6 +300,9 @@ export function buildDiagram(input: unknown): Built {
   const first = buildWith(input, true);
   const ways = [first, ...(first.skips ? [buildWith(input, false)] : [])];
   for (const [k, w] of [...ways.entries()]) if (w.straightened) ways.push(buildWith(input, k === 0, false));
+  // (frames that clash however the boxes are pushed: the groups as lanes instead, loose boxes too)
+  const clash = (b: Built) => lintDiagram(b).issues.some((i) => i.code === 'group-overlap' || i.code === 'box-in-group');
+  if (clash(first.built)) ways.push(buildWith(input, true, true, true));
   if (ways.length === 1) return first.built;
   const score = (b: Built) =>
     // (an edge along a frame's side reads about as badly as a crossing or two, not as a box cut through)
@@ -308,7 +311,7 @@ export function buildDiagram(input: unknown): Built {
   return scored.reduce((best, w) => (w.score < best.score ? w : best)).built;
 }
 
-function buildWith(input: unknown, roundSkips: boolean, keepStraight = true): { built: Built; skips: boolean; straightened: boolean } {
+function buildWith(input: unknown, roundSkips: boolean, keepStraight = true, anyLanes = false): { built: Built; skips: boolean; straightened: boolean } {
   let straightened = false;
   const d = readSpec(input);
   const doc = new SceneDoc();
@@ -554,7 +557,9 @@ function buildWith(input: unknown, roundSkips: boolean, keepStraight = true): { 
     const grouped = d.nodes.filter((n) => n.group).map((n) => layer.get(n.id)!);
     if (!grouped.length) return null;
     const [first, last] = [Math.min(...grouped), Math.max(...grouped)];
-    if (d.nodes.some((n) => !n.group && layer.get(n.id)! >= first && layer.get(n.id)! <= last)) return null;
+    // (or, tried where frames would clash otherwise, anywhere: a lane of their own, with no frame)
+    const middle = d.nodes.filter((n) => !n.group && layer.get(n.id)! >= first && layer.get(n.id)! <= last);
+    if (middle.length && !anyLanes) return null;
     const span = new Map(d.groups.map((g) => {
       const ls = d.nodes.filter((n) => n.group === g.id).map((n) => layer.get(n.id)!);
       return [g.id, ls.length ? [Math.min(...ls), Math.max(...ls)] : null] as const;
@@ -566,17 +571,25 @@ function buildWith(input: unknown, roundSkips: boolean, keepStraight = true): { 
     }));
     if (!shared) return null;
     // (in the order the flow reaches them, then as listed)
-    return [...used].sort((a, b) => span.get(a.id)![0] - span.get(b.id)![0] || d.groups.indexOf(a) - d.groups.indexOf(b)).map((g) => g.id);
+    const lanes = [...used].sort((a, b) => span.get(a.id)![0] - span.get(b.id)![0] || d.groups.indexOf(a) - d.groups.indexOf(b)).map((g) => g.id);
+    if (middle.length) {
+      // (the loose lane goes where the flow first reaches it)
+      const at = Math.min(...middle.map((n) => layer.get(n.id)!));
+      const k = lanes.findIndex((g) => span.get(g)![0] > at);
+      lanes.splice(k < 0 ? lanes.length : k, 0, '');
+    }
+    return { lanes, first, last };
   })();
+  const laneOf = (id: string) => groupOf.get(id) ?? (swim && layer.get(id)! >= swim.first && layer.get(id)! <= swim.last ? '' : undefined);
   if (swim) {
     const start = (p: Placed) => (across ? p.y : p.x);
     const size = (p: Placed) => (across ? p.height : p.width);
     let cursor = 0;
-    for (const g of swim) {
-      const rows = placing.map((row) => row.filter((id) => !isStandIn(id) && groupOf.get(id) === g));
+    for (const g of swim.lanes) {
+      const rows = placing.map((row) => row.filter((id) => !isStandIn(id) && laneOf(id) === g));
       const thick = (row: string[]) => row.reduce((t, id, i) => t + size(placed.get(id)!) + (i ? ROW_GAP : 0), 0);
       const lane = Math.max(...rows.map(thick));
-      const inner = cursor + GROUP_PAD + (across ? GROUP_TITLE : 0);
+      const inner = g ? cursor + GROUP_PAD + (across ? GROUP_TITLE : 0) : cursor;
       for (const row of rows) {
         let at = inner + (lane - thick(row)) / 2;
         for (const id of row) {
@@ -585,10 +598,10 @@ function buildWith(input: unknown, roundSkips: boolean, keepStraight = true): { 
           at += size(q) + ROW_GAP;
         }
       }
-      cursor = inner + lane + GROUP_PAD + ROW_GAP;
+      cursor = inner + lane + (g ? GROUP_PAD : 0) + ROW_GAP;
     }
     // (a box before or after the lanes lines up with what it's joined to)
-    const loose = placing.map((row) => row.filter((id) => !isStandIn(id) && !groupOf.get(id)));
+    const loose = placing.map((row) => row.filter((id) => !isStandIn(id) && laneOf(id) === undefined));
     // (outward from the lanes: the steps before them back to the start, then those after on to the end)
     const firstLane = placing.findIndex((row) => row.some((id) => groupOf.get(id)));
     const steps = [...loose.keys()].filter((l) => loose[l].length);
@@ -616,6 +629,14 @@ function buildWith(input: unknown, roundSkips: boolean, keepStraight = true): { 
 
   // a frame spans every layer its group is in, and each layer is centred on its own: a box outside
   // the group can land inside the frame. Push such boxes (and the boxes beyond them in their layer) clear.
+  // (pushes that feed on each other, frames that can't be cleared, can carry a box off thousands of
+  // pixels: then the pushing is undone, and the frames left clashing for lanes to sort out)
+  const unpushed = new Map(placed);
+  const acrossExtent = () => {
+    const ps = [...placed.values()];
+    return Math.max(...ps.map((p) => (across ? p.y + p.height : p.x + p.width))) - Math.min(...ps.map((p) => (across ? p.y : p.x)));
+  };
+  const extentBefore = acrossExtent();
   for (let pass = 0; pass < (swim ? 0 : 12); pass++) {
     let moved = false;
     for (const { id: g, rect: r } of groupRects(d, placed)) {
@@ -663,6 +684,7 @@ function buildWith(input: unknown, roundSkips: boolean, keepStraight = true): { 
     }
     if (!moved) break;
   }
+  if (acrossExtent() > extentBefore * 3 + 600) for (const [id, p] of unpushed) placed.set(id, p);
   // pushing frames clear moves rows by different amounts, which can knock a chain off its line: a
   // chained box goes back under the box before it where that puts nothing in the way
   {

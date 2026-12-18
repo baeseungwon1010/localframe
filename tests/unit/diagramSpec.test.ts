@@ -629,3 +629,15 @@ describe('an edge back to an earlier lane', () => {
     expect([line.startBind!.anchor, line.endBind!.anchor]).toEqual(['top', 'bottom']);
   });
 });
+
+describe('frames that no pushing clears', () => {
+  it("don't carry a box off: the groups are drawn as lanes instead", () => {
+    const spec = JSON.parse(readFileSync(join(__dirname, '../fixtures/fuzz-runaway.json'), 'utf8'));
+    const b = buildDiagram(spec);
+    const boxes = [...b.ids.nodes.values()].map((id) => b.doc.worldBounds(id));
+    expect(Math.max(...boxes.map((r) => r.y + r.height))).toBeLessThan(2500);
+    const codes = lintDiagram(b).issues.map((i) => i.code);
+    expect(codes).not.toContain('group-overlap');
+    expect(codes).not.toContain('box-in-group');
+  });
+});
