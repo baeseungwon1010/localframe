@@ -41,6 +41,9 @@ An AI in a chat (with no tools to run) can still hand over a finished diagram:
   a `.mmd` file or given to `npm run diagram`, is read as the spec it says: nodes and their shapes,
   edge words, dashes, arrowheads, subgraphs as groups. Styling is dropped. A spec says more (roles,
   notes), so write one when you can; use this for charts that already exist.
+  Some marks have no match and are drawn plainly: `--o` and `--x` ends as arrowheads, `==>` as
+  a normal line, `{{hexagon}}` and `[[subroutine]]` as boxes. A node listed inside a subgraph
+  belongs to it, wherever it was first used.
 
 - **Back from a board.** In the editor, *Copy as diagram spec* (right-click, or the command
   palette) copies the selection, or the whole page, as a spec: its boxes, connectors, groups and
