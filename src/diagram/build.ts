@@ -1042,7 +1042,11 @@ function buildWith(input: unknown, roundSkips: boolean): { built: Built; skips: 
   // reach) one box they share a trunk, so their words first try their own last (or first) stretch;
   // else the middle; else whichever spot along the edge is clearest of boxes, group titles, other
   // words and other edges.
-  const fan = (key: 'from' | 'to') => new Map(d.edges.map((e) => [e[key], d.edges.filter((o) => o[key] === e[key]).length]));
+  // (a trunk is shared only by edges on one side of the box: ones coming from all round don't)
+  const fan = (key: 'from' | 'to') => {
+    const end = key === 'from' ? 0 : 1;
+    return d.edges.map((e, i) => d.edges.filter((o, j) => o[key] === e[key] && sides[j][end] === sides[i][end]).length);
+  };
   const fanOut = fan('from');
   const fanIn = fan('to');
   const worldPath = (id: string): Point[] => {
@@ -1077,8 +1081,8 @@ function buildWith(input: unknown, roundSkips: boolean): { built: Built; skips: 
     const lens = pts.slice(1).map((p, k) => Math.hypot(p.x - pts[k].x, p.y - pts[k].y));
     const total = lens.reduce((sum, l) => sum + l, 0);
     if (total <= 0) return;
-    const fanned = fanOut.get(e.from)! >= 2 || fanIn.get(e.to)! >= 2;
-    const own = lens.length >= 2 && fanned ? (fanOut.get(e.from)! >= 2 ? (total - lens[lens.length - 1] / 2) / total : lens[0] / 2 / total) : null;
+    const fanned = fanOut[i] >= 2 || fanIn[i] >= 2;
+    const own = lens.length >= 2 && fanned ? (fanOut[i] >= 2 ? (total - lens[lens.length - 1] / 2) / total : lens[0] / 2 / total) : null;
     const tries = [...(own !== null ? [own] : []), 0.5, 0.38, 0.62, 0.26, 0.74, 0.16, 0.84, 0.32, 0.68, 0.44, 0.56, 0.1, 0.9];
     const m = doc.world(line.id);
     const rectAt = (t: number): Rect => {
