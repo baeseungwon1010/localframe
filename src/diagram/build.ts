@@ -878,7 +878,8 @@ function buildWith(input: unknown, roundSkips: boolean): { built: Built; skips: 
   // group frame) beside it, so it doesn't thread between them
   {
     const frames = behind.filter((n) => n.type !== 'TEXT');
-    const boxes = [...[...nodeIds.values()].map((id) => doc.worldBounds(id)), ...frames.map((f) => ({ x: f.x, y: f.y, width: f.width, height: f.height }))];
+    const frameRects: Rect[] = frames.map((f) => ({ x: f.x, y: f.y, width: f.width, height: f.height }));
+    const boxes = [...[...nodeIds.values()].map((id) => doc.worldBounds(id)), ...frameRects];
     d.edges.forEach((e, i) => {
       const [sa, sb] = sides[i];
       if (sa !== sb || !(back.has(i) || layer.get(e.from)! > layer.get(e.to)!)) return;
@@ -910,8 +911,9 @@ function buildWith(input: unknown, roundSkips: boolean): { built: Built; skips: 
           // (boxes it's already past don't count, nor ones level with either end: the way out
           // to the run crosses their row, and they'd have it cut through them)
           if (!level || sign * (edge(b) - at) <= 1 - ELBOW_LANE) continue;
+          // (a frame can be crossed on the way: it's a box that mustn't be)
           const atEnd = [pts[0], pts[pts.length - 1]].some((w) => (alongX ? w.x >= b.x && w.x <= b.x + b.width : w.y >= b.y && w.y <= b.y + b.height));
-          if (atEnd) continue;
+          if (atEnd && !frameRects.includes(b)) continue;
           blocked = true;
           const out = edge(b) + sign * ELBOW_LANE;
           target = sign > 0 ? Math.max(target, out) : Math.min(target, out);
