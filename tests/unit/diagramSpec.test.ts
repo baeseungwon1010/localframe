@@ -8,6 +8,7 @@ import { linePoints } from '../../src/engine/geometry.ts';
 import { apply } from '../../src/engine/math.ts';
 import { lintDiagram } from '../../src/diagram/lint.ts';
 import { readSpec } from '../../src/diagram/spec.ts';
+import { specFromMermaid } from '../../src/diagram/mermaid.ts';
 
 const flow = {
   title: 'Checkout',
@@ -690,5 +691,20 @@ describe('a run that stops just short of a box not its own', () => {
   it('turns earlier, so it does not read as going there', () => {
     const spec = JSON.parse(readFileSync(join(__dirname, '../fixtures/fuzz-heads.json'), 'utf8'));
     expect(lintDiagram(buildDiagram(spec)).issues.map((i) => i.code)).not.toContain('edge-along-box');
+  });
+});
+
+describe('many steps leading to one', () => {
+  it('merge into one trunk, turning level with each other, with one arrowhead', () => {
+    const text = readFileSync(join(__dirname, '../fixtures/diagrams/j-trouble.mmd'), 'utf8');
+    const b = buildDiagram(specFromMermaid(text));
+    const ways = [...b.doc.all()].filter((n) => n.type === 'LINE' && n.name?.endsWith('→ Verify the site'));
+    expect(ways.length).toBe(7);
+    const pts = ways.map((n) => linePoints(n).map((p) => apply(b.doc.world(n.id), p)));
+    const ends = new Set(pts.map((p) => `${Math.round(p[p.length - 1].x)},${Math.round(p[p.length - 1].y)}`));
+    expect(ends.size).toBe(1);
+    const turns = new Set(pts.map((p) => Math.round(p[p.length - 2].y)));
+    expect(turns.size).toBe(1);
+    expect(lintDiagram(b).issues.filter((f) => f.code === 'crossings').length).toBeLessThanOrEqual(1);
   });
 });

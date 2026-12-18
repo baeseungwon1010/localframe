@@ -1,0 +1,17 @@
+flowchart TD
+    A([Site is down]) --> B{Can you ping the server?}
+    B -->|No| C{Is the host up in the console?}
+    C -->|No| D[Restart the instance]
+    C -->|Yes| E[Check security groups]
+    B -->|Yes| F{Does port 443 answer?}
+    F -->|No| G{Is nginx running?}
+    G -->|No| H[Start nginx]
+    G -->|Yes| I[Check nginx config]
+    F -->|Yes| J{Does the app return 5xx?}
+    J -->|Yes| K[Read app logs]
+    K --> L{Database reachable?}
+    L -->|No| M[Fail over DB]
+    L -->|Yes| N[Roll back last deploy]
+    J -->|No| O[Clear CDN cache]
+    D & E & H & I & M & N & O --> P([Verify the site])
+    P -->|still down| B

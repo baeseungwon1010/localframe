@@ -927,6 +927,7 @@ export function buildWith(input: unknown, roundSkips: boolean, keepStraight = tr
   // arrowheads that land on one side of a box are spread along it, in the order their other ends
   // come, so they don't merge into one (edges leaving without an arrowhead still share a trunk)
   const spread = new Map<string, number>(); // `${edge}:${end}` → where along the side
+  const toPoint = new Set<string>(); // boxes whose ways in merge into one trunk
   {
     const ends = new Map<string, { key: string; other: string; otherSide: string; head: boolean }[]>();
     d.edges.forEach((e, i) => {
@@ -955,6 +956,19 @@ export function buildWith(input: unknown, roundSkips: boolean, keepStraight = tr
       const worded = list.filter((x) => d.edges[Number(x.key.split(':')[0])].label).length;
       const [node, side] = [...ends.entries()].find(([, l]) => l === list)![0].split(':');
       if (list.length < 2 || (!list.some((x) => x.head) && worded < 2) || fromPoint.has(`${node}:${side}`)) continue;
+      // (many edges coming into a box's entry side, from earlier steps, all drawn alike, merge
+      // into one trunk with one arrowhead: a row of arrowheads side by side reads as noise, and
+      // their ways in cross)
+      const entry = across ? 'left' : 'top';
+      const merging = list.filter((x) => x.key.endsWith(':b') && x.head);
+      const alike = new Set(merging.map((x) => !!d.edges[Number(x.key.split(':')[0])].dashed)).size === 1;
+      // (only where they're all in one group, or none: into a frame, the trunk would run down its side)
+      const groupOf = (id: string) => d.nodes.find((n) => n.id === id)!.group;
+      const oneGroup = merging.every((x) => groupOf(x.other) === groupOf(node));
+      if (side === entry && merging.length >= 4 && merging.length === list.length && alike && worded === 0 && oneGroup) {
+        toPoint.add(node);
+        continue;
+      }
       const alongFlow = across ? side === 'top' || side === 'bottom' : side === 'left' || side === 'right';
       if (!alongFlow) list.sort((p, q) => from(p.other, p.otherSide) - from(q.other, q.otherSide));
       else {
@@ -1063,6 +1077,8 @@ export function buildWith(input: unknown, roundSkips: boolean, keepStraight = tr
       const la = layer.get(e.from)!;
       const lb = layer.get(e.to)!;
       if (back.has(i) || lb !== la + 1) return;
+      // (ways into a merged trunk turn level with each other, just short of the box)
+      if (toPoint.has(e.to)) return void lanes.set(i, 1);
       const sx = pos(e.from, spread.get(`${i}:a`));
       const ex = pos(e.to, spread.get(`${i}:b`));
       if (Math.abs(sx - ex) < 1) return;
@@ -1431,7 +1447,9 @@ export function buildWith(input: unknown, roundSkips: boolean, keepStraight = tr
       for (const r of all) {
         if (!r.inner) continue;
         // (a trunk is shared only by edges drawn alike: a dashed one on a solid one disappears)
-        const trunk = (x: Run) => d.edges[x.edge].from === d.edges[r.edge].from && d.edges[x.edge].dashed === d.edges[r.edge].dashed;
+        const trunk = (x: Run) =>
+          (d.edges[x.edge].from === d.edges[r.edge].from || (d.edges[x.edge].to === d.edges[r.edge].to && toPoint.has(d.edges[r.edge].to))) &&
+          d.edges[x.edge].dashed === d.edges[r.edge].dashed;
         const o = all.find((x) => x.edge !== r.edge && !trunk(x) && near(r, x));
         // the longer of the two moves (or the only one that can)
         if (!o || (o.inner && (r.hi - r.lo < o.hi - o.lo || (r.hi - r.lo === o.hi - o.lo && r.edge < o.edge)))) continue;
