@@ -133,7 +133,8 @@ describe('diagram layout, from what agents ran into', () => {
   });
 
   it('flags two edges drawn on the same path', () => {
-    const lint = lintDiagram(buildDiagram({ nodes: ['a', 'b'], edges: ['a -- b: pairs', 'a -- b: reviews'] }));
+    // (two with words are drawn apart now, each from its own point: without words they still share one)
+    const lint = lintDiagram(buildDiagram({ nodes: ['a', 'b'], edges: ['a -- b', 'a -- b'] }));
     expect(lint.issues.map((i) => i.code)).toContain('same-path');
     expect(lintDiagram(buildDiagram({ nodes: ['a', 'b'], edges: ['a -> b: send', 'b --> a: retry'] })).issues.map((i) => i.code)).not.toContain('same-path');
   });
@@ -322,5 +323,19 @@ describe('a store only one box uses', () => {
     const b = buildDiagram({ direction: 'down', nodes: ['see', 'tests', { id: 'lab', shape: 'cylinder' }, 'result'], edges: ['see -> tests', 'tests <-> lab: order / results', 'tests -> result'] });
     const [tests, lab] = ['tests', 'lab'].map((id) => b.doc.get(b.ids.nodes.get(id)!)!);
     expect(lab.y + lab.height / 2).toBeCloseTo(tests.y + tests.height / 2, 0);
+  });
+});
+
+describe('a box beside another in one step', () => {
+  it('shares its facing side with a loop arriving there, each end at its own point, straight across', () => {
+    const b = buildDiagram({ direction: 'down', nodes: ['agent', { id: 'crm', shape: 'cylinder' }, 'q', 'bug'], edges: ['agent <-> crm', 'agent -> q', 'q -> bug', 'bug --> agent: fixed'] });
+    const [toCrm, , , loop] = b.ids.edges.map((id) => b.doc.get(id)!);
+    expect(toCrm.startBind!.anchor).toBe('right');
+    expect(loop.endBind!.anchor).toBe('right');
+    expect(toCrm.startBind!.at).not.toBe(loop.endBind!.at);
+    // straight across: both ends of the edge to the store at one height
+    const m = b.doc.world(toCrm.id);
+    const pts = linePoints(toCrm).map((p) => apply(m, p));
+    expect(pts.length).toBe(2);
   });
 });

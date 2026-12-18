@@ -435,7 +435,11 @@ export function buildDiagram(input: unknown): Built {
   const sides = d.edges.map((e, i) => {
     const la = layer.get(e.from)!;
     const lb = layer.get(e.to)!;
-    if (la === lb) return ['auto', 'auto'] as const;
+    // side by side in one step: the facing sides (named, so ends sharing a side are spread)
+    if (la === lb) {
+      const before = middle(e.from) < middle(e.to);
+      return across ? (before ? (['bottom', 'top'] as const) : (['top', 'bottom'] as const)) : before ? (['right', 'left'] as const) : (['left', 'right'] as const);
+    }
     if (back.has(i) || la > lb) {
       const before = middle(e.from) < middle(e.to) - 1;
       return across ? (before ? (['top', 'top'] as const) : (['bottom', 'bottom'] as const)) : before ? (['left', 'left'] as const) : (['right', 'right'] as const);
@@ -482,6 +486,24 @@ export function buildDiagram(input: unknown): Built {
       list.sort((p, q) => from(p.other, p.otherSide) - from(q.other, q.otherSide));
       list.forEach((x, k) => spread.set(x.key, Math.round(((k + 1) / (list.length + 1)) * 1000) / 1000));
     }
+    // an edge between two boxes side by side runs straight across: an end moved along its side
+    // takes the other end with it, where that end's side has room and nothing else on it
+    d.edges.forEach((e, i) => {
+      if (layer.get(e.from) !== layer.get(e.to)) return;
+      const [a, b] = [doc.get(nodeIds.get(e.from)!)!, doc.get(nodeIds.get(e.to)!)!];
+      const pos = (n: SceneNode, at: number) => (across ? n.x + n.width * at : n.y + n.height * at);
+      const len = (n: SceneNode) => (across ? n.width : n.height);
+      const alone = (node: string, side: string) => (ends.get(`${node}:${side}`) ?? []).length === 1;
+      for (const [moved, other, key, otherKey, otherSide] of [
+        [a, b, `${i}:a`, `${i}:b`, sides[i][1]],
+        [b, a, `${i}:b`, `${i}:a`, sides[i][0]],
+      ] as const) {
+        const at = spread.get(key);
+        if (at === undefined || spread.has(otherKey) || !alone(other === a ? e.from : e.to, otherSide)) continue;
+        const t = (pos(moved, at) - pos(other, 0)) / len(other);
+        if (t > 0.15 && t < 0.85) spread.set(otherKey, Math.round(t * 1000) / 1000);
+      }
+    });
     // an edge arriving just where another leaves the box across the gap would run down the same
     // line as it: the arrival moves along its side, toward the middle
     const across1 = (id: string, at: number) => {
