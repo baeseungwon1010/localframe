@@ -131,6 +131,18 @@ export function lintDiagram(b: Built): { issues: Issue[]; size: { width: number;
       issues.push({ level: 'warn', code: 'same-path', message: `The edges ${e.from} → ${e.to} and ${f.from} → ${f.to} are drawn on the same path, so one hides the other. Make them one edge: "${e.from} <-> ${e.to}: ${e.label ?? 'there'} / ${f.label ?? 'back'}".`, at: e.from });
     }
   }
+  // an edge drawn through another's words: they're struck through, or read as its own
+  b.ids.edges.forEach((id, i) => {
+    const ln = labelNode(box(id));
+    if (!d.edges[i].label || !ln) return;
+    const c = apply(doc.world(id), { x: ln.x + ln.width / 2, y: ln.y + ln.height / 2 });
+    const words = { x: c.x - ln.width / 2 + 2, y: c.y - ln.height / 2 + 2, width: ln.width - 4, height: ln.height - 4 };
+    paths.forEach((p, j) => {
+      if (j === i || !pathHits(p, words)) return;
+      const [e, f] = [d.edges[i], d.edges[j]];
+      issues.push({ level: 'warn', code: 'edge-over-words', message: `The edge ${f.from} → ${f.to} runs through the words on ${e.from} → ${e.to} ("${e.label}"). Reorder the nodes, or report it: the builder places words clear of other edges.`, at: e.from });
+    });
+  });
   // two edges between different boxes running along one line for a stretch: they read as one
   for (let i = 0; i < paths.length; i++) {
     for (let j = i + 1; j < paths.length; j++) {

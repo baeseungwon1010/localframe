@@ -11,7 +11,7 @@ const dir = join(import.meta.dirname, '../fixtures/diagrams');
 const files = readdirSync(dir).filter((f) => /\.(json|mmd)$/.test(f));
 
 // what hides or misleads; the rest (crossings, tiny text, long words) is advice to the writer
-const BROKEN = ['overlap', 'overflow', 'edge-through-box', 'edge-over-title', 'same-path', 'shared-run', 'box-in-group', 'group-overlap'];
+const BROKEN = ['overlap', 'overflow', 'edge-through-box', 'edge-over-title', 'edge-over-words', 'same-path', 'shared-run', 'box-in-group', 'group-overlap'];
 
 describe('the gallery of diagrams agents drew', () => {
   it.each(files)('%s draws without anything hidden or misleading', (f) => {
