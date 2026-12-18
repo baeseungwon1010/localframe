@@ -176,4 +176,18 @@ describe('Mermaid flowcharts', () => {
     ]);
     expect(spec.edges).toEqual([{ from: 'A', to: 'B' }, { from: 'B', to: 'C' }]);
   });
+
+  it('send an edge to a subgraph to the node its flow starts at, not one pulled in from outside', () => {
+    const spec = specFromMermaid(`flowchart LR
+      fail[Notify]
+      reg --> cd
+      subgraph cd
+        stg --> ok{Ok?}
+        ok -->|no| fail
+        ok -->|yes| prod
+      end
+      cd --> mon`);
+    expect(spec.edges).toContainEqual({ from: 'reg', to: 'stg' });
+    expect(spec.edges).toContainEqual({ from: 'prod', to: 'mon' });
+  });
 });

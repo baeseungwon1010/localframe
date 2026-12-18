@@ -96,11 +96,16 @@ function joinGroupEdges(nodes: Map<string, MNode>, edges: NonNullable<DiagramSpe
     if (stray && (stray.text !== undefined || stray.shape)) continue;
     const members = inGroup(g.id);
     if (!members.length) continue;
+    // (its first node is one nothing in it leads to; its last, one that leads nowhere in it)
+    const ids = new Set(members.map((n) => n.id));
+    const inner = edges.filter((e): e is Exclude<typeof e, string> => typeof e !== 'string' && ids.has(e.from) && ids.has(e.to));
+    const first = members.find((n) => !inner.some((e) => e.to === n.id)) ?? members[0];
+    const last = [...members].reverse().find((n) => !inner.some((e) => e.from === n.id)) ?? members[members.length - 1];
     let used = false;
     for (const e of edges) {
       if (typeof e === 'string') continue;
-      if (e.to === g.id) (e.to = members[0].id), (used = true);
-      if (e.from === g.id) (e.from = members[members.length - 1].id), (used = true);
+      if (e.to === g.id) (e.to = first.id), (used = true);
+      if (e.from === g.id) (e.from = last.id), (used = true);
     }
     if (used) nodes.delete(g.id);
   }
