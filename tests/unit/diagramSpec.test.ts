@@ -244,3 +244,23 @@ describe('group titles', () => {
     expect(lintDiagram(b).issues.map((i) => i.code)).not.toContain('edge-over-title');
   });
 });
+
+describe('edges across one gap', () => {
+  const spec = {
+    direction: 'down' as const,
+    groups: [{ id: 'data', title: 'Data', nodes: ['cache', 'db'] }],
+    nodes: ['svc', 'pod1', 'pod2', 'side', 'cache', 'db'],
+    edges: ['svc -> pod1', 'svc -> pod2', 'pod1 -- side', 'pod2 <-> cache', 'pod1 <-> cache: get / hit', 'pod1 -> db: on miss', 'pod2 -> db'],
+  };
+  it('each get a lane, clear of the frames, so none read as one', () => {
+    const b = buildDiagram(spec);
+    const codes = lintDiagram(b).issues.map((i) => i.code);
+    expect(codes).not.toContain('shared-run');
+    expect(codes).not.toContain('edge-over-title');
+  });
+  it('and a box tied on by a plain line sits beside its partner', () => {
+    const b = buildDiagram(spec);
+    const [side, pod1] = ['side', 'pod1'].map((id) => b.doc.get(b.ids.nodes.get(id)!)!);
+    expect(side.y).toBe(pod1.y);
+  });
+});

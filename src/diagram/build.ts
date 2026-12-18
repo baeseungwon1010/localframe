@@ -120,6 +120,19 @@ function layers(d: Diagram): { layer: Map<string, number>; back: Set<number> } {
     }
     if (!changed) break;
   }
+  // a box tied on only by plain lines sits beside what it's tied to, not up at the start
+  const ordered = new Set(forward.flatMap((e) => [e.from, e.to]));
+  for (let pass = 0; pass < 3; pass++) {
+    for (const e of d.edges) {
+      if (e.arrow !== 'none') continue;
+      for (const [loose, tied] of [[e.to, e.from], [e.from, e.to]]) {
+        if (!ordered.has(loose) && ordered.has(tied)) {
+          layer.set(loose, layer.get(tied)!);
+          ordered.add(loose);
+        }
+      }
+    }
+  }
   return { layer, back };
 }
 
