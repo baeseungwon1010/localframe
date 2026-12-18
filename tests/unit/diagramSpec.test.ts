@@ -755,3 +755,10 @@ describe('two edges sharing a short stretch', () => {
     expect(lintDiagram(b).issues.filter((i) => i.code === 'shared-run')).toEqual([]);
   });
 });
+
+describe('a run sharing a line with another in a tight gap between rows', () => {
+  it('moves off by half the usual distance where that is all the room there is', () => {
+    const b = buildDiagram(JSON.parse(readFileSync(join(__dirname, '../fixtures/fuzz-tight-gap.json'), 'utf8')));
+    expect(lintDiagram(b).issues.filter((i) => i.code === 'shared-run')).toEqual([]);
+  });
+});

@@ -1491,7 +1491,8 @@ export function buildWith(input: unknown, roundSkips: boolean, keepStraight = tr
           });
         };
         // (where there's no room that way, past the other run's far side)
-        const next = [dir, -dir].flatMap((d) => [1, 1.5, 2, 2.5, 3].map((f) => o.at + d * GAP * f)).find(clear);
+        // (and, in a tight gap between two rows, half the distance at least sets them apart)
+        const next = [...[dir, -dir].flatMap((d) => [1, 1.5, 2, 2.5, 3].map((f) => o.at + d * GAP * f)), o.at + dir * GAP * 0.5, o.at - dir * GAP * 0.5].find(clear);
         if (next === undefined) continue;
         const id = edgeIds[r.edge];
         const line = doc.get(id)!;
