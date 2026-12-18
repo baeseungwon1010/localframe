@@ -25,7 +25,7 @@ export type ScreenActions = {
   rename: () => void;
   share?: (format: 'png' | 'pdf') => void;
   presentBoard?: () => void;
-  copyAs?: (format: 'png' | 'svg') => void;
+  copyAs?: (format: 'png' | 'svg' | 'spec') => void;
   insertIcon?: () => void;
   shareLink?: () => void;
   diagramMode: boolean;
@@ -87,6 +87,7 @@ export function buildCommands(editor: Editor, screen: ScreenActions): Command[] 
       ? [
           cmd('Edit', 'copy-png', 'Copy as PNG', () => screen.copyAs?.('png'), needSel, undefined, 'clipboard picture image screenshot'),
           cmd('Edit', 'copy-svg', 'Copy as SVG', () => screen.copyAs?.('svg'), needSel, undefined, 'clipboard vector code'),
+          cmd('Edit', 'copy-spec', 'Copy as diagram spec', () => screen.copyAs?.('spec'), always, undefined, 'clipboard ai json description text describe'),
         ]
       : []),
     cmd('Edit', 'select-all', 'Select all', () => editor.selectAll(), always, `${MOD}A`),

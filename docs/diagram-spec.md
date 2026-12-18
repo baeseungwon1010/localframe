@@ -42,6 +42,11 @@ An AI in a chat (with no tools to run) can still hand over a finished diagram:
   edge words, dashes, arrowheads, subgraphs as groups. Styling is dropped. A spec says more (roles,
   notes), so write one when you can; use this for charts that already exist.
 
+- **Back from a board.** In the editor, *Copy as diagram spec* (right-click, or the command
+  palette) copies the selection, or the whole page, as a spec: its boxes, connectors, groups and
+  heading, edits included. Hand it to an AI with what to change, and paste the answer on the file
+  list: it's drawn again, laid out afresh.
+
 Without the picture and the lint, check the spec against the rules below before handing it over.
 
 ## The spec

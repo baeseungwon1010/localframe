@@ -60,7 +60,7 @@ export function CanvasView(props: {
   /** Diagram mode: the board view with the tool dock. */
   diagram?: boolean;
   /** Copies the selection to the clipboard as a picture or SVG. */
-  onCopyAs?: (format: 'png' | 'svg') => void;
+  onCopyAs?: (format: 'png' | 'svg' | 'spec') => void;
   children?: React.ReactNode;
 }) {
   const { editor, onReady } = props;
@@ -278,6 +278,7 @@ export function CanvasView(props: {
       ? ([
           { label: t('Copy as PNG'), disabled: !hasSel, onSelect: () => props.onCopyAs?.('png') },
           { label: t('Copy as SVG'), disabled: !hasSel, onSelect: () => props.onCopyAs?.('svg') },
+          { label: t('Copy as diagram spec'), onSelect: () => props.onCopyAs?.('spec') },
         ] as MenuItem[])
       : []),
     {

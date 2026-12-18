@@ -270,7 +270,9 @@ See [docs/diagram-spec.md](docs/diagram-spec.md).
 
 The web app draws specs too: a `#/diagram/<spec>` link opens one (the spec stays in the link and
 never reaches a server), and a spec pasted on the file list or imported as a `.json` opens as a
-board. So does a Mermaid flowchart, pasted or imported as a `.mmd`: an existing chart, redrawn. The site publishes the guide as `llms.txt`, so an AI in a chat can write such a link.
+board. So does a Mermaid flowchart, pasted or imported as a `.mmd`: an existing chart, redrawn.
+And back: *Copy as diagram spec* in the editor turns a board (edits and all) into a spec to hand
+to an AI, so it can change a diagram rather than start over. The site publishes the guide as `llms.txt`, so an AI in a chat can write such a link.
 
 **For AI apps (MCP).** `scripts/mcp.ts` is an MCP server with three tools: `diagram_guide` (the
 guide), `diagram_render` (a spec, or a Mermaid flowchart, in; a picture at reading size, the lint and a link out) and

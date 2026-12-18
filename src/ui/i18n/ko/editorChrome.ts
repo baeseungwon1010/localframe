@@ -351,8 +351,13 @@ export const editorChrome: Record<string, string> = {
   // copying pictures
   'Copy as PNG': 'PNG로 복사',
   'Copy as SVG': 'SVG로 복사',
+  'Copy as diagram spec': '다이어그램 스펙으로 복사',
   'Copied as PNG.': 'PNG로 복사했어요.',
   'Copied as SVG.': 'SVG로 복사했어요.',
+  'Copied as a diagram spec. Paste it to an AI to change, then paste the answer on the file list.':
+    '다이어그램 스펙으로 복사했어요. AI에게 붙여 넣어 고친 뒤, 받은 답을 파일 목록에 붙여 넣으세요.',
+  'There are no boxes with words here to describe.': '설명할 글자 든 상자가 없어요.',
+  "This browser can't copy text here.": '이 브라우저에서는 여기서 글자를 복사할 수 없어요.',
   'Select something to copy first.': '복사할 것을 먼저 선택하세요.',
   "This browser can't copy pictures. Use Export instead.": '이 브라우저는 그림을 복사할 수 없어요. 내보내기를 써 주세요.',
   "Couldn't copy: {error}": '복사하지 못했어요: {error}',

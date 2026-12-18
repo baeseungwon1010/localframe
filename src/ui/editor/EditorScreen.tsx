@@ -146,8 +146,9 @@ export function EditorScreen({ fileId, theme, setTheme }: { fileId: string; them
     try {
       const done = await copyAs(editor, format);
       if (done === 'empty') setNotice({ text: 'Select something to copy first.' });
-      else if (done === 'unsupported') setNotice({ text: "This browser can't copy pictures. Use Export instead." });
-      else setNotice({ text: format === 'png' ? 'Copied as PNG.' : 'Copied as SVG.' });
+      else if (done === 'no-boxes') setNotice({ text: 'There are no boxes with words here to describe.' });
+      else if (done === 'unsupported') setNotice({ text: format === 'spec' ? "This browser can't copy text here." : "This browser can't copy pictures. Use Export instead." });
+      else setNotice({ text: format === 'png' ? 'Copied as PNG.' : format === 'svg' ? 'Copied as SVG.' : 'Copied as a diagram spec. Paste it to an AI to change, then paste the answer on the file list.' });
     } catch (e) {
       setNotice({ text: "Couldn't copy: {error}", vars: { error: e instanceof Error ? t(e.message) : t('unknown error') } });
     }
