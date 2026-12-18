@@ -637,52 +637,73 @@ export function buildWith(input: unknown, roundSkips: boolean, keepStraight = tr
     return Math.max(...ps.map((p) => (across ? p.y + p.height : p.x + p.width))) - Math.min(...ps.map((p) => (across ? p.y : p.x)));
   };
   const extentBefore = acrossExtent();
-  for (let pass = 0; pass < (swim ? 0 : 12); pass++) {
-    let moved = false;
-    for (const { id: g, rect: r } of groupRects(d, placed)) {
-      for (const p of [...placed.values()]) {
-        if (isStandIn(p.id) ? false : pathOf(p.id).includes(g)) continue;
-        const gap = ROW_GAP / 2;
-        if (!(p.x < r.x + r.width + gap && r.x < p.x + p.width + gap && p.y < r.y + r.height + gap && r.y < p.y + p.height + gap)) continue;
-        const row = placing[p.layer];
-        const i = row.indexOf(p.id);
-        const [start, size, rStart, rSize] = across ? [p.y, p.height, r.y, r.height] : [p.x, p.width, r.x, r.width];
-        const before = start + size / 2 < rStart + rSize / 2;
-        const by = before ? start + size - rStart + gap : rStart + rSize - start + gap;
-        for (const id of before ? row.slice(0, i + 1) : row.slice(i)) {
-          const q = placed.get(id)!;
-          placed.set(id, across ? { ...q, y: q.y + (before ? -by : by) } : { ...q, x: q.x + (before ? -by : by) });
-        }
-        moved = true;
-      }
+  // (a box pushed out of a frame can land in the next frame along, and be pushed back, pass after
+  // pass. If the pushing doesn't settle, it starts again making room as it goes: everything further
+  // along than the box, in every step, moves on with it)
+  let settled = false;
+  for (const room of [false, true]) {
+    if (room) {
+      if (settled || swim) break;
+      for (const [id, p] of unpushed) placed.set(id, p);
     }
-    // two groups side by side in the same steps (parallel branches): the later one moves clear
-    const frames = groupRects(d, placed);
-    for (let i = 0; i < frames.length && !moved; i++) {
-      for (let j = i + 1; j < frames.length && !moved; j++) {
-        const [a, b] = [frames[i].rect, frames[j].rect];
-        // (one inside the other is meant to be)
-        if (groupPath(d, frames[i].id).includes(frames[j].id) || groupPath(d, frames[j].id).includes(frames[i].id)) continue;
-        const gap = ROW_GAP / 2;
-        if (!(a.x < b.x + b.width + gap && b.x < a.x + a.width + gap && a.y < b.y + b.height + gap && b.y < a.y + a.height + gap)) continue;
-        const [aStart, aSize, bStart, bSize] = across ? [a.y, a.height, b.y, b.height] : [a.x, a.width, b.x, b.width];
-        // the one further across the flow moves on, past the other
-        const [still, mover, by] = bStart + bSize / 2 >= aStart + aSize / 2 ? [frames[i], frames[j], aStart + aSize + gap - bStart] : [frames[j], frames[i], bStart + bSize + gap - aStart];
-        if (by <= 0) continue;
-        for (const row of placing) {
-          const first = row.findIndex((id) => pathOf(id).includes(mover.id));
-          if (first < 0) continue;
-          // the rest of the row moves with it, unless it belongs to the group staying put
-          for (const id of row.slice(first)) {
-            if (pathOf(id).includes(still.id)) continue;
+    pushing(room);
+  }
+  function pushing(room: boolean) {
+    for (let pass = 0; pass < (swim ? 0 : 12); pass++) {
+      let moved = false;
+      for (const { id: g, rect: r } of groupRects(d, placed)) {
+        for (const p of [...placed.values()]) {
+          if (isStandIn(p.id) ? false : pathOf(p.id).includes(g)) continue;
+          const gap = ROW_GAP / 2;
+          if (!(p.x < r.x + r.width + gap && r.x < p.x + p.width + gap && p.y < r.y + r.height + gap && r.y < p.y + p.height + gap)) continue;
+          const row = placing[p.layer];
+          const i = row.indexOf(p.id);
+          const [start, size, rStart, rSize] = across ? [p.y, p.height, r.y, r.height] : [p.x, p.width, r.x, r.width];
+          const before = start + size / 2 < rStart + rSize / 2;
+          const by = before ? start + size - rStart + gap : rStart + rSize - start + gap;
+          const beyond = room
+            ? [...placed.values()].filter((q) => !pathOf(q.id).includes(g) && (before ? (across ? q.y : q.x) <= start : (across ? q.y : q.x) >= start)).map((q) => q.id)
+            : before
+              ? row.slice(0, i + 1)
+              : row.slice(i);
+          for (const id of beyond) {
             const q = placed.get(id)!;
-            placed.set(id, across ? { ...q, y: q.y + by } : { ...q, x: q.x + by });
+            placed.set(id, across ? { ...q, y: q.y + (before ? -by : by) } : { ...q, x: q.x + (before ? -by : by) });
           }
+          moved = true;
         }
-        moved = true;
+      }
+      // two groups side by side in the same steps (parallel branches): the later one moves clear
+      const frames = groupRects(d, placed);
+      for (let i = 0; i < frames.length && !moved; i++) {
+        for (let j = i + 1; j < frames.length && !moved; j++) {
+          const [a, b] = [frames[i].rect, frames[j].rect];
+          // (one inside the other is meant to be)
+          if (groupPath(d, frames[i].id).includes(frames[j].id) || groupPath(d, frames[j].id).includes(frames[i].id)) continue;
+          const gap = ROW_GAP / 2;
+          if (!(a.x < b.x + b.width + gap && b.x < a.x + a.width + gap && a.y < b.y + b.height + gap && b.y < a.y + a.height + gap)) continue;
+          const [aStart, aSize, bStart, bSize] = across ? [a.y, a.height, b.y, b.height] : [a.x, a.width, b.x, b.width];
+          // the one further across the flow moves on, past the other
+          const [still, mover, by] = bStart + bSize / 2 >= aStart + aSize / 2 ? [frames[i], frames[j], aStart + aSize + gap - bStart] : [frames[j], frames[i], bStart + bSize + gap - aStart];
+          if (by <= 0) continue;
+          for (const row of placing) {
+            const first = row.findIndex((id) => pathOf(id).includes(mover.id));
+            if (first < 0) continue;
+            // the rest of the row moves with it, unless it belongs to the group staying put
+            for (const id of row.slice(first)) {
+              if (pathOf(id).includes(still.id)) continue;
+              const q = placed.get(id)!;
+              placed.set(id, across ? { ...q, y: q.y + by } : { ...q, x: q.x + by });
+            }
+          }
+          moved = true;
+        }
+      }
+      if (!moved) {
+        settled = true;
+        break;
       }
     }
-    if (!moved) break;
   }
   if (acrossExtent() > extentBefore * 3 + 600) for (const [id, p] of unpushed) placed.set(id, p);
   // pushing frames clear moves rows by different amounts, which can knock a chain off its line: a
@@ -690,18 +711,20 @@ export function buildWith(input: unknown, roundSkips: boolean, keepStraight = tr
   {
     const start = (p: Placed) => (across ? p.y : p.x);
     const size = (p: Placed) => (across ? p.height : p.width);
+    // (how many boxes sit in frames not theirs, and frames overlap: a box moved back mustn't add one)
     const clash = () => {
+      let n = 0;
       const frames = groupRects(d, placed);
       for (const { id: g, rect: r } of frames)
         for (const p of placed.values())
-          if (!isStandIn(p.id) && !pathOf(p.id).includes(g) && p.x < r.x + r.width && r.x < p.x + p.width && p.y < r.y + r.height && r.y < p.y + p.height) return true;
+          if (!isStandIn(p.id) && !pathOf(p.id).includes(g) && p.x < r.x + r.width && r.x < p.x + p.width && p.y < r.y + r.height && r.y < p.y + p.height) n++;
       for (let i = 0; i < frames.length; i++)
         for (let j = i + 1; j < frames.length; j++) {
           const [a, b] = [frames[i], frames[j]];
           if (groupPath(d, a.id).includes(b.id) || groupPath(d, b.id).includes(a.id)) continue;
-          if (a.rect.x < b.rect.x + b.rect.width && b.rect.x < a.rect.x + a.rect.width && a.rect.y < b.rect.y + b.rect.height && b.rect.y < a.rect.y + a.rect.height) return true;
+          if (a.rect.x < b.rect.x + b.rect.width && b.rect.x < a.rect.x + a.rect.width && a.rect.y < b.rect.y + b.rect.height && b.rect.y < a.rect.y + a.rect.height) n++;
         }
-      return false;
+      return n;
     };
     const before = clash();
     if (!swim) for (const row of placing)
@@ -716,7 +739,7 @@ export function buildWith(input: unknown, roundSkips: boolean, keepStraight = tr
         const hi = i + 1 < row.length ? start(placed.get(row[i + 1])!) - ROW_GAP : Infinity;
         if (want < lo || want + size(p) > hi) return;
         placed.set(id, across ? { ...p, y: want } : { ...p, x: want });
-        if (!before && clash()) placed.set(id, p);
+        if (clash() > before) placed.set(id, p);
       });
   }
 

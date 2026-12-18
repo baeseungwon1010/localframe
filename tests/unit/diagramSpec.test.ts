@@ -649,3 +649,12 @@ describe('an edge the router leaves cutting through a step it skips', () => {
     expect(codes).not.toContain('edge-through-box');
   });
 });
+
+describe('a box caught between two frames', () => {
+  it('gets room made for it, not pushed back and forth', () => {
+    const spec = JSON.parse(readFileSync(join(__dirname, '../fixtures/fuzz-trapped.json'), 'utf8'));
+    const codes = lintDiagram(buildDiagram(spec)).issues.map((i) => i.code);
+    expect(codes).not.toContain('box-in-group');
+    expect(codes).not.toContain('group-overlap');
+  });
+});
