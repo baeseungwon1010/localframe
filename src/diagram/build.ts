@@ -277,6 +277,63 @@ export function buildDiagram(input: unknown): Built {
     along += thick + gaps[r];
   });
 
+  // then each box moves toward the middle of what it's joined to in the layers beside it, in order
+  // and with its gaps kept, so a chain runs straight and a box sits under what it comes from
+  {
+    const pos = (id: string) => placed.get(id)!;
+    const start = (p: Placed) => (across ? p.y : p.x);
+    const size = (p: Placed) => (across ? p.height : p.width);
+    const gapBefore = (row: string[], i: number) => {
+      if (i === 0) return 0;
+      const [g, prev] = [groupOf.get(row[i]), groupOf.get(row[i - 1])];
+      return ROW_GAP + (g !== prev ? GROUP_PAD * 2 + (across && g ? GROUP_TITLE : 0) : 0);
+    };
+    const links = d.edges.filter((e) => e.from !== e.to && Math.abs(layer.get(e.from)! - layer.get(e.to)!) === 1);
+    const neighbours = (id: string, dirs: number[]) =>
+      links.flatMap((e) => (e.from === id ? [e.to] : e.to === id ? [e.from] : [])).filter((o) => dirs.includes(layer.get(o)! - layer.get(id)!));
+    const settle = (row: string[], dirs: number[]) => {
+      // where each box would like its middle; a box joined to nothing there stays
+      const want = row.map((id) => {
+        const ns = neighbours(id, dirs);
+        const mid = (o: string) => start(pos(o)) + size(pos(o)) / 2;
+        return (ns.length ? ns.reduce((t, o) => t + mid(o), 0) / ns.length : mid(id)) - size(pos(id)) / 2;
+      });
+      // blocks of boxes pressed together, each at the mean of what its boxes want (pool adjacent violators)
+      type Block = { first: number; last: number; at: number; sum: number; count: number; offsets: number[] };
+      const blocks: Block[] = [];
+      row.forEach((_, i) => {
+        let b: Block = { first: i, last: i, at: want[i], sum: want[i], count: 1, offsets: [0] };
+        for (;;) {
+          const prev = blocks[blocks.length - 1];
+          if (!prev) break;
+          const prevEnd = prev.at + prev.offsets[prev.offsets.length - 1] + size(pos(row[prev.last]));
+          if (prevEnd + gapBefore(row, b.first) <= b.at + 0.01) break;
+          // merge: b's boxes follow prev's, each at its offset from the block's start
+          const shift = prev.offsets[prev.offsets.length - 1] + size(pos(row[prev.last])) + gapBefore(row, b.first);
+          const offsets = [...prev.offsets, ...b.offsets.map((o) => o + shift)];
+          const sum = prev.sum + b.sum - b.count * shift;
+          const count = prev.count + b.count;
+          blocks.pop();
+          b = { first: prev.first, last: b.last, at: sum / count, sum, count, offsets };
+        }
+        blocks.push(b);
+      });
+      for (const b of blocks) {
+        b.offsets.forEach((o, k) => {
+          const id = row[b.first + k];
+          const p = pos(id);
+          const at = Math.round(b.at + o);
+          placed.set(id, across ? { ...p, y: at } : { ...p, x: at });
+        });
+      }
+    };
+    for (let sweep = 0; sweep < 4; sweep++) {
+      if (sweep % 2 === 0) for (const row of rows.slice(1)) settle(row, [-1]);
+      else for (const row of [...rows].reverse().slice(1)) settle(row, [1]);
+    }
+    for (const row of rows) settle(row, [-1, 1]);
+  }
+
   // a frame spans every layer its group is in, and each layer is centred on its own: a box outside
   // the group can land inside the frame. Push such boxes (and the boxes beyond them in their layer) clear.
   for (let pass = 0; pass < 12; pass++) {
