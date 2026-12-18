@@ -150,7 +150,15 @@ export function elbowRoute(a: Point, da: Point, padA: number, b: Point, db: Poin
   const hA = da.x !== 0;
   const hB = db.x !== 0;
   let mid: Point[];
-  if (hA && hB) {
+  // (both ends leaving the same way: the turn is past the further stub, or the nearer one would
+  // run out past it and come back)
+  if (hA && hB && da.x === db.x) {
+    const mx = da.x > 0 ? Math.max(s.x, e.x) : Math.min(s.x, e.x);
+    mid = [{ x: mx, y: s.y }, { x: mx, y: e.y }];
+  } else if (!hA && !hB && da.y === db.y) {
+    const my = da.y > 0 ? Math.max(s.y, e.y) : Math.min(s.y, e.y);
+    mid = [{ x: s.x, y: my }, { x: e.x, y: my }];
+  } else if (hA && hB) {
     const mx = s.x + (e.x - s.x) * at;
     mid = [{ x: mx, y: s.y }, { x: mx, y: e.y }];
   } else if (!hA && !hB) {

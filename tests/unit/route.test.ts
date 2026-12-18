@@ -67,6 +67,14 @@ describe('an elbow whose stub meets a run just past its end', () => {
   });
 });
 
+describe('an elbow whose ends both leave the same way', () => {
+  it('turns past the further stub instead of running out and back', () => {
+    // both to the right, one stub longer (an end set in on a diamond), at a lane of its own
+    const pts = elbowRoute({ x: 600, y: 600 }, { x: 1, y: 0 }, 20, { x: 610, y: 480 }, { x: 1, y: 0 }, 48, 0.8);
+    expect(pts.map((p) => p.x)).toEqual([658, 658]);
+  });
+});
+
 describe('an end on a slanted outline', () => {
   it('touches a parallelogram where its side leans in', async () => {
     const { sidePoint } = await import('../../src/engine/connectors.ts');
