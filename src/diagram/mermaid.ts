@@ -141,6 +141,7 @@ function specFromMermaidState(lines: string[], title: string | undefined): Diagr
     n.note = clip([n.note, cleanText(words)].filter(Boolean).join(' '), 300);
   };
   let note: { id: string; words: string[] } | null = null;
+  const bars = new Set<string>(); // <<fork>> and <<join>>: points where the flow splits or meets
   for (const line of lines.slice(1)) {
     if (note) {
       if (/^end\s+note$/i.test(line)) addNote(note.id, note.words.join(' ')), (note = null);
@@ -177,6 +178,7 @@ function specFromMermaidState(lines: string[], title: string | undefined): Diagr
       const n = touch(id);
       if (st[1] !== undefined) n.text = clip(cleanText(st[1]), 200);
       if (/choice/i.test(st[4] ?? '')) n.shape = 'diamond';
+      if (/fork|join/i.test(st[4] ?? '')) bars.add(id);
       continue;
     }
     const tr = new RegExp(`^(\\[\\*\\]|${ID})\\s*-->\\s*(\\[\\*\\]|${ID})\\s*(?::\\s*(.*))?$`, 'u').exec(stmt);
@@ -200,10 +202,45 @@ function specFromMermaidState(lines: string[], title: string | undefined): Diagr
     }
     throw fail(stmt);
   }
-  joinGroupEdges(nodes, edges, groups);
+  // a transition into a composite state goes to where it starts: its [*], else each state in it
+  // nothing in it leads to (one per region, when it runs regions side by side); out of it, likewise
+  // from where it ends
+  for (const g of groups) {
+    const within = (id: string | undefined): boolean => !!id && (id === g.id || within(groups.find((o) => o.id === id)?.in));
+    const members = [...nodes.values()].filter((n) => within(n.group) && n.id !== g.id).map((n) => n.id);
+    if (!members.length) continue;
+    const inner = edges.filter((e): e is Exclude<typeof e, string> => typeof e !== 'string' && members.includes(e.from) && members.includes(e.to));
+    const pick = (end: boolean) => {
+      const mark = members.find((m) => m.startsWith(end ? '[*]end' : '[*]start') && nodes.get(m)!.group === g.id);
+      if (mark) return [mark];
+      const free = members.filter((m) => !inner.some((e) => (end ? e.from === m : e.to === m)));
+      return free.length ? free : [members[end ? members.length - 1 : 0]];
+    };
+    const kept: typeof edges = [];
+    for (const e of edges) {
+      if (typeof e === 'string' || (e.to !== g.id && e.from !== g.id)) {
+        kept.push(e);
+        continue;
+      }
+      for (const from of e.from === g.id ? pick(true) : [e.from]) for (const to of e.to === g.id ? pick(false) : [e.to]) kept.push({ ...e, from, to });
+    }
+    edges.splice(0, edges.length, ...kept);
+    const stray = nodes.get(g.id);
+    if (stray && stray.text === undefined && !stray.shape) nodes.delete(g.id);
+  }
   // a composite state's own [*] marks go: a transition into it goes on to the state its start leads
   // to, and one out of it leaves from the states that lead to its end (its frame shows the rest)
   const objs = edges.filter((e): e is Exclude<typeof e, string> => typeof e !== 'string');
+  // (a fork or a join goes the same way: what leads to it leads on to each state it leads to)
+  for (const id of bars) {
+    const into = objs.filter((e) => e.to === id);
+    const out = objs.filter((e) => e.from === id);
+    if (!into.length || !out.length) continue;
+    const kept = objs.filter((e) => e.from !== id && e.to !== id);
+    for (const a of into) for (const b of out) kept.push({ from: a.from, to: b.to, ...(a.label || b.label ? { label: clip([a.label, b.label].filter(Boolean).join(' / '), 80) } : {}) });
+    objs.splice(0, objs.length, ...kept);
+    nodes.delete(id);
+  }
   for (const n of [...nodes.values()]) {
     if (!n.group || !n.id.startsWith('[*]')) continue;
     const start = n.id.startsWith('[*]start');

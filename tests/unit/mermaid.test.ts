@@ -135,4 +135,32 @@ describe('Mermaid flowcharts', () => {
     expect(spec.edges).toContainEqual({ from: 'B', to: '[*]end' });
     expect([...byId.keys()].filter((k) => k.startsWith('[*]'))).toEqual(['[*]start', '[*]end']);
   });
+
+  it('fold a fork and a join, and enter a composite with regions at each one', () => {
+    const spec = specFromMermaid(`stateDiagram-v2
+      state split <<fork>>
+      Got --> split
+      split --> Charge
+      split --> Reserve
+      state merge <<join>>
+      Charge --> merge
+      Reserve --> merge
+      merge --> Done
+      Done --> Ship
+      state Ship {
+        Label --> Hand
+        --
+        Notify
+      }
+      Ship --> Closed`);
+    const ids = spec.nodes.map((n) => (typeof n === 'string' ? n : n.id));
+    expect(ids).not.toContain('split');
+    expect(ids).not.toContain('merge');
+    expect(spec.edges).toEqual(expect.arrayContaining([
+      { from: 'Got', to: 'Charge' }, { from: 'Got', to: 'Reserve' },
+      { from: 'Charge', to: 'Done' }, { from: 'Reserve', to: 'Done' },
+      { from: 'Done', to: 'Label' }, { from: 'Done', to: 'Notify' },
+      { from: 'Hand', to: 'Closed' }, { from: 'Notify', to: 'Closed' },
+    ]));
+  });
 });
