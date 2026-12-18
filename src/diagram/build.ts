@@ -443,24 +443,27 @@ export function buildDiagram(input: unknown): Built {
   // come, so they don't merge into one (edges leaving without an arrowhead still share a trunk)
   const spread = new Map<string, number>(); // `${edge}:${end}` → where along the side
   {
-    const ends = new Map<string, { key: string; other: string; head: boolean }[]>();
+    const ends = new Map<string, { key: string; other: string; otherSide: string; head: boolean }[]>();
     d.edges.forEach((e, i) => {
-      const add = (node: string, side: string, end: 'a' | 'b', other: string, head: boolean) => {
+      const add = (node: string, side: string, end: 'a' | 'b', other: string, otherSide: string, head: boolean) => {
         if (side === 'auto') return;
         const k = `${node}:${side}`;
-        ends.set(k, [...(ends.get(k) ?? []), { key: `${i}:${end}`, other, head }]);
+        ends.set(k, [...(ends.get(k) ?? []), { key: `${i}:${end}`, other, otherSide, head }]);
       };
-      add(e.to, sides[i][1], 'b', e.from, e.arrow !== 'none');
-      add(e.from, sides[i][0], 'a', e.to, e.arrow === 'both');
+      add(e.to, sides[i][1], 'b', e.from, sides[i][0], e.arrow !== 'none');
+      add(e.from, sides[i][0], 'a', e.to, sides[i][1], e.arrow === 'both');
     });
-    const centre = (id: string) => {
+    // where the other end of each comes from, across the flow: the point it leaves by (a decision's
+    // side point, say), not just the middle of its box, so ends from one box don't swap over
+    const from = (id: string, side: string) => {
       const n = doc.get(nodeIds.get(id)!)!;
-      return across ? n.y + n.height / 2 : n.x + n.width / 2;
+      if (across) return side === 'top' ? n.y : side === 'bottom' ? n.y + n.height : n.y + n.height / 2;
+      return side === 'left' ? n.x : side === 'right' ? n.x + n.width : n.x + n.width / 2;
     };
     for (const list of ends.values()) {
       // a side where only plain starts meet keeps its shared trunk
       if (list.length < 2 || !list.some((x) => x.head)) continue;
-      list.sort((p, q) => centre(p.other) - centre(q.other));
+      list.sort((p, q) => from(p.other, p.otherSide) - from(q.other, q.otherSide));
       list.forEach((x, k) => spread.set(x.key, Math.round(((k + 1) / (list.length + 1)) * 1000) / 1000));
     }
     // an edge arriving just where another leaves the box across the gap would run down the same
