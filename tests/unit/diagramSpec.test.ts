@@ -513,3 +513,10 @@ describe("a decision's middle answer", () => {
     expect(Math.abs(mid('receipt') - mid('ledger'))).toBeLessThan(1);
   });
 });
+
+describe('an edge whose last stretch lies along a frame', () => {
+  it('steps off the frame and back just short of its box', () => {
+    const spec = JSON.parse(readFileSync(join(import.meta.dirname, '../fixtures/diagrams/e-orders.json'), 'utf8'));
+    expect(lintDiagram(buildDiagram(spec)).issues.map((i) => i.code)).not.toContain('edge-along-frame');
+  });
+});

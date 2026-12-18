@@ -986,17 +986,61 @@ function buildWith(input: unknown, roundSkips: boolean): { built: Built; skips: 
           return Math.min(hi, fHi) - Math.max(lo, fLo) >= 24 && fs.some((v) => Math.abs(at - v) < NEAR);
         });
         if (!f) continue;
+        // (where the bend can't go past the frame, the stretch steps off the side and back just
+        // short of its box instead)
+        const detour = () => {
+          const line = k === 0 ? [...pts].reverse() : [...pts];
+          const n = line.length;
+          const [end, bend, before] = [line[n - 1], line[n - 2], line[n - 3]];
+          const along = (w: Point) => (upright ? w.y : w.x);
+          const dir = Math.sign(along(end) - along(bend));
+          if (Math.abs(along(end) - along(bend)) < 60) return null;
+          const fs = upright ? [f.x, f.x + f.width] : [f.y, f.y + f.height];
+          const side = fs.reduce((a, b) => (Math.abs(at - a) < Math.abs(at - b) ? a : b));
+          const set = (a: number, c: number) => (upright ? { x: c, y: a } : { x: a, y: c });
+          for (const off of [side - OFF, side + OFF].sort((a, b) => Math.abs(a - at) - Math.abs(b - at))) {
+            const turn = along(end) - dir * 24;
+            const trial = [...line.slice(0, n - 2), set(along(bend), off), set(turn, off), set(turn, at), end];
+            // (the stretch before still goes the way it went)
+            const cross = (w: Point) => (upright ? w.x : w.y);
+            const [l0, l1] = [cross(line[n - 2]) - cross(before), off - cross(before)];
+            if (Math.sign(l0) !== Math.sign(l1) || Math.abs(l1) < 12) continue;
+            const stillHugs = frames.some((o) => {
+              const [oLo, oHi] = upright ? [o.y, o.y + o.height] : [o.x, o.x + o.width];
+              const os = upright ? [o.x, o.x + o.width] : [o.y, o.y + o.height];
+              return Math.min(hi, oHi) - Math.max(lo, oLo) >= 24 && os.some((v) => Math.abs(off - v) < NEAR);
+            });
+            if (stillHugs) continue;
+            const ends = [line[0], end];
+            const others = boxes.filter((o) => !ends.some((w) => w.x >= o.x - 1 && w.x <= o.x + o.width + 1 && w.y >= o.y - 1 && w.y <= o.y + o.height + 1));
+            if (others.some((o) => crossings(trial.slice(n - 3), { x: o.x - 2, y: o.y - 2, width: o.width + 4, height: o.height + 4 }))) continue;
+            return k === 0 ? trial.reverse() : trial;
+          }
+          return null;
+        };
+        const stepOff = () => {
+          const t = detour();
+          if (!t) return;
+          pts.splice(0, pts.length, ...t);
+          moved = true;
+        };
         // the end at the box, and the bend: the bend goes to the frame's end on the box's side of it
         const [end, bend] = k === 0 ? [pts[0], pts[1]] : [pts[pts.length - 1], pts[pts.length - 2]];
         const [fLo, fHi] = upright ? [f.y, f.y + f.height] : [f.x, f.x + f.width];
         const [e, b] = upright ? [end.y, bend.y] : [end.x, bend.x];
         const v = e > b ? fHi + OFF : fLo - OFF;
-        if ((v - b) * (e - v) <= 0) continue;
+        if ((v - b) * (e - v) <= 0) {
+          stepOff();
+          continue;
+        }
         const [r0, r1] = [pts[j], pts[j + 1]];
         const run: Rect = upright
           ? { x: Math.min(r0.x, r1.x), y: v - 1, width: Math.abs(r0.x - r1.x), height: 2 }
           : { x: v - 1, y: Math.min(r0.y, r1.y), width: 2, height: Math.abs(r0.y - r1.y) };
-        if (boxes.some((o) => area(run, { x: o.x - 4, y: o.y - 4, width: o.width + 8, height: o.height + 8 }) > 0)) continue;
+        if (boxes.some((o) => area(run, { x: o.x - 4, y: o.y - 4, width: o.width + 8, height: o.height + 8 }) > 0)) {
+          stepOff();
+          continue;
+        }
         const trial = pts.map((w) => ({ ...w }));
         for (const r of [trial[j], trial[j + 1]]) {
           if (upright) r.y = v;
@@ -1005,7 +1049,10 @@ function buildWith(input: unknown, roundSkips: boolean): { built: Built; skips: 
         // (the stretches either side of the bend stretch to meet it: they mustn't cut a box)
         const ends = [pts[0], pts[pts.length - 1]];
         const others = boxes.filter((o) => !ends.some((w) => w.x >= o.x - 1 && w.x <= o.x + o.width + 1 && w.y >= o.y - 1 && w.y <= o.y + o.height + 1));
-        if (others.some((o) => crossings(trial.slice(Math.max(0, j - 1), j + 3), { x: o.x + 1, y: o.y + 1, width: o.width - 2, height: o.height - 2 }))) continue;
+        if (others.some((o) => crossings(trial.slice(Math.max(0, j - 1), j + 3), { x: o.x + 1, y: o.y + 1, width: o.width - 2, height: o.height - 2 }))) {
+          stepOff();
+          continue;
+        }
         pts.splice(0, pts.length, ...trial);
         moved = true;
       }
