@@ -156,8 +156,10 @@ function orderLayers(d: Diagram, layer: Map<string, number>, standIns: boolean):
   d.edges.forEach((e, i) => {
     const [a, b] = layer.get(e.from)! <= layer.get(e.to)! ? [e.from, e.to] : [e.to, e.from];
     const [la, lb] = [layer.get(a)!, layer.get(b)!];
+    // (a loop back goes round the outside, not through the layers between: no stand-ins for it)
+    const loop = layer.get(e.from)! > layer.get(e.to)!;
     let prev = a;
-    for (let l = la + 1; standIns && l < lb; l++) {
+    for (let l = la + 1; standIns && !loop && l < lb; l++) {
       const v = `\u0000${i}:${l}`;
       layer2.set(v, l);
       rows[l].push(v);
@@ -396,9 +398,12 @@ function buildWith(input: unknown, roundSkips: boolean): { built: Built; skips: 
     }
     // last, both sides at once; but a link in a chain (one edge in from a box with one edge out)
     // keeps to the box before it, so the chain runs straight
+    // (boxes only: an edge passing on through a stand-in doesn't break a chain)
+    const real = (ids: string[]) => ids.filter((o) => !isStandIn(o));
     const chained = (id: string) => {
-      const prev = neighbours(id, [-1]);
-      return prev.length === 1 && neighbours(prev[0], [1]).length === 1;
+      if (isStandIn(id)) return false;
+      const prev = real(neighbours(id, [-1]));
+      return prev.length === 1 && real(neighbours(prev[0], [1])).length === 1;
     };
     for (const row of placing) {
       settle(row, [-1, 1]);
@@ -409,7 +414,7 @@ function buildWith(input: unknown, roundSkips: boolean): { built: Built; skips: 
       const keep = new Map(row.map((id) => [id, start(pos(id))]));
       for (const id of row) {
         if (!chained(id)) continue;
-        const prev = pos(neighbours(id, [-1])[0]);
+        const prev = pos(real(neighbours(id, [-1]))[0]);
         keep.set(id, start(prev) + size(prev) / 2 - size(pos(id)) / 2);
       }
       // in order, with their gaps: pushed on from the left where they'd overlap
