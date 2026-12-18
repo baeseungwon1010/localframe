@@ -596,7 +596,10 @@ function buildWith(input: unknown, roundSkips: boolean, keepStraight = true): { 
       });
   }
 
-  // the stand-ins have kept their places; they go now
+  // the stand-ins have kept their places; they go now (where each was, across the flow, is kept:
+  // it's where its edge heads first)
+  const standInMid = new Map<string, number>();
+  for (const [id, p] of placed) if (isStandIn(id)) standInMid.set(id, across ? p.y + p.height / 2 : p.x + p.width / 2);
   for (const id of [...placed.keys()]) if (isStandIn(id)) {
     placed.delete(id);
     made.delete(id);
@@ -711,15 +714,43 @@ function buildWith(input: unknown, roundSkips: boolean, keepStraight = true): { 
     // (more than three: the ones between leave the far point together, as one trunk that splits,
     // not from along its slanted sides)
     if (out.length > 3) fromPoint.add(`${n.id}:${across ? 'right' : 'bottom'}`);
-    const order = [...out].sort((p, q) => middle(d.edges[p].to) - middle(d.edges[q].to));
+    // (where an answer heads: the box it goes to, or for one passing steps on its way, where it
+    // passes the next step)
+    const shift = across ? dy : dx;
+    const heading = (i: number) => {
+      const via = standInMid.get(`\u0000${i}:${layer.get(n.id)! + 1}`);
+      return via !== undefined ? via + shift : middle(d.edges[i].to);
+    };
+    const order = [...out].sort((p, q) => heading(p) - heading(q));
     const [first, last] = [order[0], order[order.length - 1]];
     // (of two answers, one off to a side and one under the decision, the one under goes straight
     // on: from a side point it would double back across the decision)
     const box = doc.get(nodeIds.get(n.id)!)!;
     const quarter = (across ? box.height : box.width) / 4;
-    const beyond = (i: number, dir: number) => (middle(d.edges[i].to) - middle(n.id)) * dir > quarter;
+    const beyond = (i: number, dir: number) => (heading(i) - middle(n.id)) * dir > quarter;
     const [l, r] = [beyond(first, -1), beyond(last, 1)];
     const straight = out.length === 2 && l !== r;
+    // (two answers both under it: the one to the next step goes straight on, the other round the
+    // side it heads to)
+    if (out.length === 2 && !l && !r) {
+      const next = out.filter((i) => layer.get(d.edges[i].to) === layer.get(n.id)! + 1);
+      if (next.length === 1) {
+        const other = out.find((i) => i !== next[0])!;
+        let low = heading(other) < middle(n.id) - 1;
+        // (not down a side where an edge from further up already runs past this decision: they'd cross)
+        const lowSide = across ? 'top' : 'left';
+        const highSide = across ? 'bottom' : 'right';
+        const passing = (side: string) =>
+          d.edges.some((e, j) => {
+            if (j === other || sides[j][0] !== side || e.from === n.id) return false;
+            const [a, b] = [layer.get(e.from)!, layer.get(e.to)!];
+            return a < layer.get(n.id)! && b > layer.get(n.id)! && Math.abs(middle(e.from) - middle(n.id)) < quarter * 4;
+          });
+        if (passing(low ? lowSide : highSide) && !passing(low ? highSide : lowSide)) low = !low;
+        sides[other] = [low ? (across ? 'top' : 'left') : across ? 'bottom' : 'right', sides[other][1]];
+        continue;
+      }
+    }
     if (!straight || l) sides[first] = [across ? 'top' : 'left', sides[first][1]];
     if (!straight || r) sides[last] = [across ? 'bottom' : 'right', sides[last][1]];
   }

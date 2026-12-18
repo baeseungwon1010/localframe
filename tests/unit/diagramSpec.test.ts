@@ -544,3 +544,18 @@ describe('an edge back to the same box', () => {
     for (const p of pts.slice(1, -1)) expect(p.x > box.x + box.width || p.y > box.y + box.height).toBe(true);
   });
 });
+
+describe("a decision's answers that pass steps on their way", () => {
+  it('leave on the side they head to, the one to the next step straight on', () => {
+    const b = buildDiagram({
+      direction: 'down',
+      nodes: ['start', { id: 'bot', text: 'Bot can answer?', shape: 'diamond' }, 'botans', { id: 'helped', text: 'Helped?', shape: 'diamond' }, 'queue', 'triage'],
+      edges: ['start -> bot', 'bot -> botans: yes', 'botans -> helped', 'helped -> queue: no', 'bot -> queue: no', 'queue -> triage'],
+    });
+    const from = (id: string, to: string) =>
+      [...b.doc.all()].find((n) => n.type === 'LINE' && n.startBind?.nodeId === b.ids.nodes.get(id) && n.endBind?.nodeId === b.ids.nodes.get(to))!.startBind!.anchor;
+    expect(from('bot', 'botans')).toBe('bottom');
+    expect(from('bot', 'queue')).not.toBe('bottom');
+    expect(lintDiagram(b).issues.map((i) => i.code)).not.toContain('crossings');
+  });
+});
