@@ -933,6 +933,15 @@ export function buildWith(input: unknown, roundSkips: boolean, keepStraight = tr
     }
     if ((!straight || l) && !keepFirst) sides[first] = [across ? 'top' : 'left', sides[first][1]];
     if ((!straight || r) && !keepLast) sides[last] = [across ? 'bottom' : 'right', sides[last][1]];
+    // (a way back into the decision that comes round to a side point an answer leaves from takes
+    // that point; the answer leaves from the far point, if no other does: two ends on one point
+    // of a diamond push each other out onto its slanted sides)
+    const far = across ? 'right' : 'bottom';
+    for (const side of across ? ['top', 'bottom'] : ['left', 'right']) {
+      const comes = d.edges.some((e, j) => e.to === n.id && e.from !== n.id && back.has(j) && sides[j][1] === side);
+      const leaving = out.filter((i) => sides[i][0] === side);
+      if (comes && leaving.length === 1 && !out.some((i) => sides[i][0] === far)) sides[leaving[0]] = [far, sides[leaving[0]][1]];
+    }
   }
   // arrowheads that land on one side of a box are spread along it, in the order their other ends
   // come, so they don't merge into one (edges leaving without an arrowhead still share a trunk)

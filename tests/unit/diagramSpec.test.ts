@@ -720,3 +720,13 @@ describe("a decision's answer to a box just off its middle", () => {
     expect(pts.every((p, k) => k === 0 || p.y >= pts[k - 1].y - 0.5)).toBe(true);
   });
 });
+
+describe('a way back into a decision', () => {
+  it("takes the side point it comes round to, and the answer there leaves from the far point", () => {
+    const text = readFileSync(join(__dirname, '../fixtures/diagrams/j-trouble.mmd'), 'utf8');
+    const b = buildDiagram(specFromMermaid(text));
+    const line = (name: string) => [...b.doc.all()].find((n) => n.type === 'LINE' && n.name === name)!;
+    expect(line('Verify the site → Can you ping the server?').endBind).toMatchObject({ anchor: 'right' });
+    expect(line('Can you ping the server? → Does port 443 answer?').startBind).toMatchObject({ anchor: 'bottom' });
+  });
+});
