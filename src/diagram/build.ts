@@ -802,6 +802,11 @@ function buildWith(input: unknown, roundSkips: boolean, keepStraight = true): { 
       const before = middle(e.from) < middle(e.to);
       return across ? (before ? (['bottom', 'top'] as const) : (['top', 'bottom'] as const)) : before ? (['right', 'left'] as const) : (['left', 'right'] as const);
     }
+    // (back between lanes: straight across to the lane it goes to, not round the outside of them all)
+    if ((back.has(i) || la > lb) && swim && groupOf.get(e.from) && groupOf.get(e.to) && groupOf.get(e.from) !== groupOf.get(e.to)) {
+      const up = middle(e.to) < middle(e.from);
+      return across ? (up ? (['top', 'bottom'] as const) : (['bottom', 'top'] as const)) : up ? (['left', 'right'] as const) : (['right', 'left'] as const);
+    }
     if (back.has(i) || la > lb) {
       let before = loopSide.has(i) ? !loopSide.get(i) : middle(e.from) < middle(e.to) - 1;
       // (not round a side another box in the same step sits on, where it'd squeeze in between)

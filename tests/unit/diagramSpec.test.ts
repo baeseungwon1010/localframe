@@ -611,3 +611,21 @@ describe('groups that take turns along the flow', () => {
     });
   }
 });
+
+describe('an edge back to an earlier lane', () => {
+  it('goes straight across to it, not round the outside of every lane', () => {
+    const b = buildDiagram({
+      direction: 'right',
+      groups: [{ id: 'web', title: 'Browser' }, { id: 'idp', title: 'Provider' }, { id: 'api', title: 'Backend' }],
+      nodes: [
+        { id: 'a', group: 'web' }, { id: 'b', group: 'web' },
+        { id: 'c', shape: 'diamond', group: 'idp' }, { id: 'd', group: 'idp' },
+        { id: 'e', group: 'api' }, { id: 'f', group: 'web' },
+      ],
+      edges: ['a -> b', 'b -> c', 'c -> d: yes', 'c -> a: no', 'd -> e', 'e -> f'],
+    });
+    const id = (n: string) => b.ids.nodes.get(n)!;
+    const line = [...b.doc.all()].find((n) => n.type === 'LINE' && n.startBind?.nodeId === id('c') && n.endBind?.nodeId === id('a'))!;
+    expect([line.startBind!.anchor, line.endBind!.anchor]).toEqual(['top', 'bottom']);
+  });
+});
