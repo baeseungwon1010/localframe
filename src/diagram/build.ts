@@ -1356,10 +1356,26 @@ export function buildWith(input: unknown, roundSkips: boolean, keepStraight = tr
     const frames = behind.filter((n) => n.type !== 'TEXT');
     const frameRects: Rect[] = frames.map((f) => ({ x: f.x, y: f.y, width: f.width, height: f.height }));
     const boxes = [...[...nodeIds.values()].map((id) => doc.worldBounds(id)), ...frameRects];
-    d.edges.forEach((e, i) => {
-      if (only && !only.has(edgeIds[i])) return;
-      const [sa, sb] = sides[i];
-      if (sa !== sb || !(back.has(i) || layer.get(e.from)! > layer.get(e.to)!)) return;
+    const pathOf = (i: number) => linePoints(doc.get(edgeIds[i])!).map((p) => apply(doc.world(edgeIds[i]), p));
+    // (loops nearest the boxes go first, so where two go out to one line the outer stays outside)
+    const outward = (i: number) => {
+      const pts = pathOf(i);
+      const sa = sides[i][0];
+      const sign = sa === 'bottom' || sa === 'right' ? 1 : -1;
+      const run = pts.slice(1, -1).find((p, j) => (across ? Math.abs(p.y - pts[j + 2].y) < 0.5 : Math.abs(p.x - pts[j + 2].x) < 0.5));
+      return run ? sign * (across ? run.y : run.x) : 0;
+    };
+    const isLoop = (i: number) => {
+      const e = d.edges[i];
+      return sides[i][0] === sides[i][1] && (back.has(i) || layer.get(e.from)! > layer.get(e.to)!) && (!only || only.has(edgeIds[i]));
+    };
+    const order = d.edges.map((_, i) => i).sort((a, b) => outward(a) - outward(b));
+    const done = new Set<number>();
+    order.forEach((i) => {
+      const e = d.edges[i];
+      if (!isLoop(i)) return;
+      done.add(i);
+      const sa = sides[i][0];
       const id = edgeIds[i];
       const line = doc.get(id)!;
       const m = doc.world(id);
@@ -1397,6 +1413,28 @@ export function buildWith(input: unknown, roundSkips: boolean, keepStraight = tr
         }
       }
       if (!blocked) return;
+      // (nor onto another edge's run along the flow: it goes on out, a lane further)
+      const [spanLo, spanHi] = runs.reduce(
+        ([lo, hi], j) => {
+          const [p, q] = [pts[j], pts[j + 1]];
+          return alongX ? [Math.min(lo, p.x, q.x), Math.max(hi, p.x, q.x)] : [Math.min(lo, p.y, q.y), Math.max(hi, p.y, q.y)];
+        },
+        [Infinity, -Infinity],
+      );
+      const taken = (t: number) =>
+        d.edges.some((_, o) => {
+          // (a loop still to go out moves round this one when its turn comes)
+          if (o === i || (isLoop(o) && !done.has(o))) return false;
+          const op = pathOf(o);
+          return op.slice(1).some((b, k) => {
+            const a = op[k];
+            const along = alongX ? Math.abs(a.y - b.y) < 0.5 : Math.abs(a.x - b.x) < 0.5;
+            if (!along || Math.abs((alongX ? a.y : a.x) - t) >= 8) return false;
+            const [lo, hi] = alongX ? [Math.min(a.x, b.x), Math.max(a.x, b.x)] : [Math.min(a.y, b.y), Math.max(a.y, b.y)];
+            return Math.min(hi, spanHi) - Math.max(lo, spanLo) > 0;
+          });
+        });
+      for (let tries = 0; tries < 4 && taken(target); tries++) target += sign * 16;
       const before = pts.map((w) => ({ ...w }));
       for (const j of runs) {
         for (const w of [pts[j], pts[j + 1]]) {
