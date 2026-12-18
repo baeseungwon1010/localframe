@@ -627,6 +627,14 @@ export function buildDiagram(input: unknown): Built {
   const paths = edgeIds.map(worldPath);
   const solids: Rect[] = [...[...nodeIds.values()].map((id) => doc.worldBounds(id)), ...behind.filter((n) => n.type === 'TEXT').map((n) => doc.worldBounds(n.id))];
   const words: Rect[] = [];
+  const frameSides: Rect[] = behind
+    .filter((n) => n.type !== 'TEXT' && n.name !== 'Title backing')
+    .flatMap((f) => [
+      { x: f.x - 1, y: f.y, width: 2, height: f.height },
+      { x: f.x + f.width - 1, y: f.y, width: 2, height: f.height },
+      { x: f.x, y: f.y - 1, width: f.width, height: 2 },
+      { x: f.x, y: f.y + f.height - 1, width: f.width, height: 2 },
+    ]);
   // the picture ends where the boxes and frames do: words past that widen it
   // (and the margin around it, 12px of which words may use)
   const content = [...solids, ...behind.map((n) => doc.worldBounds(n.id)), ...paths.flat().map((p) => ({ x: p.x, y: p.y, width: 0, height: 0 }))];
@@ -659,7 +667,9 @@ export function buildDiagram(input: unknown): Built {
       // past the edge only widens the picture (its bounds take the words in): better than hiding them
       outside(r) * 0.5 +
       words.reduce((c, o) => c + area(r, o), 0) * 4 +
-      paths.reduce((c, path, j) => c + (j === i ? 0 : crossings(path, r) * 400), 0);
+      paths.reduce((c, path, j) => c + (j === i ? 0 : crossings(path, r) * 400), 0) +
+      // words on a frame's dashed side read as part of it
+      frameSides.reduce((c, side) => c + (area(r, side) > 0 ? 150 : 0), 0);
     let best = { t: tries[0], rect: rectAt(tries[0]), cost: Infinity };
     for (const t of tries) {
       const rect = rectAt(t);
