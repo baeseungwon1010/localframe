@@ -367,3 +367,15 @@ describe('two boxes joined in one step', () => {
     expect(joined.length).toBe(2);
   });
 });
+
+describe('a chain with a loop back along it', () => {
+  it('still runs straight', () => {
+    const b = buildDiagram({ direction: 'down', nodes: ['send', 'enter', { id: 'valid', shape: 'diamond' }, 'done'], edges: ['send -> enter', 'enter -> valid', 'valid --> enter: no, retry', 'valid -> done: yes'] });
+    const mid = (id: string) => {
+      const n = b.doc.get(b.ids.nodes.get(id)!)!;
+      return n.x + n.width / 2;
+    };
+    expect(mid('valid')).toBe(mid('enter'));
+    expect(mid('done')).toBe(mid('enter'));
+  });
+});

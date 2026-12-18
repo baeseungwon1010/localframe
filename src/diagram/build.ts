@@ -350,8 +350,10 @@ function buildWith(input: unknown, roundSkips: boolean): { built: Built; skips: 
       ...d.edges.filter((e) => e.from !== e.to && Math.abs(layer.get(e.from)! - layer.get(e.to)!) === 1),
       ...ordered.chain.map(([from, to]) => ({ from, to })),
     ];
-    const neighbours = (id: string, dirs: number[]) =>
-      links.flatMap((e) => (e.from === id ? [e.to] : e.to === id ? [e.from] : [])).filter((o) => dirs.includes(lay.get(o)! - lay.get(id)!));
+    // (each once: a loop back alongside an edge doesn't make a second neighbour)
+    const neighbours = (id: string, dirs: number[]) => [
+      ...new Set(links.flatMap((e) => (e.from === id ? [e.to] : e.to === id ? [e.from] : [])).filter((o) => dirs.includes(lay.get(o)! - lay.get(id)!))),
+    ];
     const settle = (row: string[], dirs: number[]) => {
       // where each box would like its middle; a box joined to nothing there stays
       const want = row.map((id) => {
