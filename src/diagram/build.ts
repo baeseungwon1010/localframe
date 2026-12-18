@@ -142,7 +142,7 @@ function layers(d: Diagram): { layer: Map<string, number>; back: Set<number> } {
 }
 
 /** The order of boxes in each layer: fewer crossings (barycentres), and a group's boxes kept together. */
-function orderLayers(d: Diagram, layer: Map<string, number>, standIns: boolean): string[][] {
+function orderLayers(d: Diagram, layer: Map<string, number>, standIns: boolean): { rows: string[][]; layers: Map<string, number>; chain: [string, string][] } {
   const count = Math.max(...layer.values()) + 1;
   const rows: string[][] = Array.from({ length: count }, () => []);
   for (const n of d.nodes) rows[layer.get(n.id)!].push(n.id);
@@ -195,8 +195,11 @@ function orderLayers(d: Diagram, layer: Map<string, number>, standIns: boolean):
       place(rows[r], pos, down ? -1 : 1);
     }
   }
-  return rows.map((row) => row.filter((id) => !id.startsWith('\u0000')));
+  return { rows, layers: layer2, chain: links.filter(([a, b]) => a.startsWith('\u0000') || b.startsWith('\u0000')) };
 }
+
+/** A stand-in for an edge passing through a layer (see orderLayers). */
+const isStandIn = (id: string) => id.startsWith('\u0000');
 
 // ------------------------------------------------------------------ build
 
@@ -234,7 +237,10 @@ function buildWith(input: unknown, roundSkips: boolean): { built: Built; skips: 
   }
 
   const { layer, back } = layers(d);
-  const rows = orderLayers(d, layer, roundSkips);
+  // the layers with their stand-ins (places kept for edges passing through), and without
+  const ordered = orderLayers(d, layer, roundSkips);
+  const placing = ordered.rows;
+  const rows = placing.map((row) => row.filter((id) => !isStandIn(id)));
   const skips = d.edges.some((e) => Math.abs(layer.get(e.from)! - layer.get(e.to)!) > 1);
   const groupOf = new Map(d.nodes.map((n) => [n.id, n.group]));
 
@@ -286,7 +292,10 @@ function buildWith(input: unknown, roundSkips: boolean): { built: Built; skips: 
   // place: layers along the flow, boxes across it, each layer centred
   const placed = new Map<string, Placed>();
   let along = 0;
-  rows.forEach((row, r) => {
+  // a stand-in takes a line's room across the flow and none along it
+  const STAND_IN = 2;
+  for (const row of placing) for (const id of row) if (isStandIn(id)) made.set(id, { width: across ? 0 : STAND_IN, height: across ? STAND_IN : 0, type: 'RECTANGLE' } as SceneNode);
+  placing.forEach((row, r) => {
     const size = (id: string) => (across ? made.get(id)!.height : made.get(id)!.width);
     const thick = Math.max(...row.map((id) => (across ? made.get(id)!.width : made.get(id)!.height)));
     const spans: number[] = [];
@@ -324,9 +333,13 @@ function buildWith(input: unknown, roundSkips: boolean): { built: Built; skips: 
       const [g, prev] = [groupOf.get(row[i]), groupOf.get(row[i - 1])];
       return ROW_GAP + (g !== prev ? GROUP_PAD * 2 + (across && g ? GROUP_TITLE : 0) : 0);
     };
-    const links = d.edges.filter((e) => e.from !== e.to && Math.abs(layer.get(e.from)! - layer.get(e.to)!) === 1);
+    const lay = ordered.layers;
+    const links = [
+      ...d.edges.filter((e) => e.from !== e.to && Math.abs(layer.get(e.from)! - layer.get(e.to)!) === 1),
+      ...ordered.chain.map(([from, to]) => ({ from, to })),
+    ];
     const neighbours = (id: string, dirs: number[]) =>
-      links.flatMap((e) => (e.from === id ? [e.to] : e.to === id ? [e.from] : [])).filter((o) => dirs.includes(layer.get(o)! - layer.get(id)!));
+      links.flatMap((e) => (e.from === id ? [e.to] : e.to === id ? [e.from] : [])).filter((o) => dirs.includes(lay.get(o)! - lay.get(id)!));
     const settle = (row: string[], dirs: number[]) => {
       // where each box would like its middle; a box joined to nothing there stays
       const want = row.map((id) => {
@@ -364,8 +377,8 @@ function buildWith(input: unknown, roundSkips: boolean): { built: Built; skips: 
       }
     };
     for (let sweep = 0; sweep < 4; sweep++) {
-      if (sweep % 2 === 0) for (const row of rows.slice(1)) settle(row, [-1]);
-      else for (const row of [...rows].reverse().slice(1)) settle(row, [1]);
+      if (sweep % 2 === 0) for (const row of placing.slice(1)) settle(row, [-1]);
+      else for (const row of [...placing].reverse().slice(1)) settle(row, [1]);
     }
     // last, both sides at once; but a link in a chain (one edge in from a box with one edge out)
     // keeps to the box before it, so the chain runs straight
@@ -373,7 +386,7 @@ function buildWith(input: unknown, roundSkips: boolean): { built: Built; skips: 
       const prev = neighbours(id, [-1]);
       return prev.length === 1 && neighbours(prev[0], [1]).length === 1;
     };
-    for (const row of rows) {
+    for (const row of placing) {
       settle(row, [-1, 1]);
       if (row.some(chained)) settleChain(row);
     }
@@ -405,7 +418,7 @@ function buildWith(input: unknown, roundSkips: boolean): { built: Built; skips: 
         if (groupOf.get(p.id) === g) continue;
         const gap = ROW_GAP / 2;
         if (!(p.x < r.x + r.width + gap && r.x < p.x + p.width + gap && p.y < r.y + r.height + gap && r.y < p.y + p.height + gap)) continue;
-        const row = rows[p.layer];
+        const row = placing[p.layer];
         const i = row.indexOf(p.id);
         const [start, size, rStart, rSize] = across ? [p.y, p.height, r.y, r.height] : [p.x, p.width, r.x, r.width];
         const before = start + size / 2 < rStart + rSize / 2;
@@ -428,7 +441,7 @@ function buildWith(input: unknown, roundSkips: boolean): { built: Built; skips: 
         // the one further across the flow moves on, past the other
         const [still, mover, by] = bStart + bSize / 2 >= aStart + aSize / 2 ? [frames[i], frames[j], aStart + aSize + gap - bStart] : [frames[j], frames[i], bStart + bSize + gap - aStart];
         if (by <= 0) continue;
-        for (const row of rows) {
+        for (const row of placing) {
           const first = row.findIndex((id) => groupOf.get(id) === mover.id);
           if (first < 0) continue;
           // the rest of the row moves with it, unless it belongs to the group staying put
@@ -442,6 +455,12 @@ function buildWith(input: unknown, roundSkips: boolean): { built: Built; skips: 
       }
     }
     if (!moved) break;
+  }
+
+  // the stand-ins have kept their places; they go now
+  for (const id of [...placed.keys()]) if (isStandIn(id)) {
+    placed.delete(id);
+    made.delete(id);
   }
 
   // move everything so the top left of the content is at the margin, below the title
