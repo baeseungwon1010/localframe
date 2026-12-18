@@ -9,7 +9,7 @@ import { heightForLabel, labelNode } from '../engine/labels.ts';
 import { type Point, type Rect, apply, invert } from '../engine/math.ts';
 import { createNode, solid } from '../engine/nodes.ts';
 import { layoutText } from '../engine/text.ts';
-import { lintDiagram } from './lint.ts';
+import { crossCount, lintDiagram } from './lint.ts';
 import { shapeVector } from '../engine/vector.ts';
 import { type Diagram, type SpecNode, readSpec } from './spec.ts';
 
@@ -773,6 +773,102 @@ function buildWith(input: unknown, roundSkips: boolean): { built: Built; skips: 
         const inv = invert(m);
         doc.set({ ...line, route: pts.slice(1, -1).map((w) => { const l = apply(inv, w); return { x: Math.round(l.x * 100) / 100, y: Math.round(l.y * 100) / 100 }; }) });
       }
+    }
+  }
+  // two edges that land on one side of a box and cross on the way swap places there, where that
+  // leaves fewer crossings (which comes first along a side can't always be told before routing)
+  {
+    const path = (id: string) => {
+      const m = doc.world(id);
+      return linePoints(doc.get(id)!).map((p) => apply(m, p));
+    };
+    const total = (ids: string[]) => ids.reduce((sum, id) => sum + edgeIds.filter((o) => o !== id).reduce((t, o) => t + crossCount(path(id), path(o)), 0), 0);
+    for (let i = 0; i < edgeIds.length; i++) {
+      for (let j = i + 1; j < edgeIds.length; j++) {
+        const [a, b] = [doc.get(edgeIds[i])!, doc.get(edgeIds[j])!];
+        for (const [ka, kb] of [['endBind', 'endBind'], ['startBind', 'startBind'], ['startBind', 'endBind'], ['endBind', 'startBind']] as const) {
+          const [ba, bb] = [a[ka], b[kb]];
+          if (!ba || !bb || ba.nodeId !== bb.nodeId || ba.anchor !== bb.anchor || ba.at === undefined || bb.at === undefined) continue;
+          if (crossCount(path(a.id), path(b.id)) === 0) continue;
+          const before = total([a.id, b.id]);
+          const swapped = [
+            settleLine(doc, { ...a, [ka]: { ...ba, at: bb.at } }),
+            settleLine(doc, { ...b, [kb]: { ...bb, at: ba.at } }),
+          ];
+          for (const n of swapped) doc.set(n);
+          if (total([a.id, b.id]) < before) break;
+          doc.set(a);
+          doc.set(b);
+        }
+      }
+    }
+  }
+  // two edges whose runs lie on one line (or a few pixels apart) read as one: the longer run moves
+  // off, away from the other, to the first spot clear of boxes, frame sides and other runs
+  // (edges leaving one box may share a trunk on purpose, so those are left alone)
+  {
+    const frames = behind.filter((n) => n.type !== 'TEXT');
+    const boxes = [...nodeIds.values()].map((id) => doc.worldBounds(id));
+    type Run = { edge: number; k: number; upright: boolean; at: number; lo: number; hi: number; inner: boolean };
+    const pointsOf = (i: number) => {
+      const id = edgeIds[i];
+      const m = doc.world(id);
+      return linePoints(doc.get(id)!).map((p) => apply(m, p));
+    };
+    const runsOf = (i: number): Run[] => {
+      const pts = pointsOf(i);
+      const out: Run[] = [];
+      // (the first and last, at the boxes, stay put, but others are kept off them too)
+      for (let k = 0; k + 1 < pts.length; k++) {
+        const [p, q] = [pts[k], pts[k + 1]];
+        const upright = Math.abs(p.x - q.x) < 0.5;
+        if (!upright && Math.abs(p.y - q.y) > 0.5) continue;
+        const [lo, hi] = upright ? [Math.min(p.y, q.y), Math.max(p.y, q.y)] : [Math.min(p.x, q.x), Math.max(p.x, q.x)];
+        out.push({ edge: i, k, upright, at: upright ? p.x : p.y, lo, hi, inner: k > 0 && k + 2 < pts.length });
+      }
+      return out;
+    };
+    const CLOSE = 8;
+    const GAP = 16;
+    const near = (r: Run, o: Run) => r.upright === o.upright && Math.abs(r.at - o.at) < CLOSE && Math.min(r.hi, o.hi) - Math.max(r.lo, o.lo) >= 24;
+    for (let pass = 0; pass < 3; pass++) {
+      const all = d.edges.flatMap((_, i) => runsOf(i));
+      let changed = false;
+      for (const r of all) {
+        if (!r.inner) continue;
+        const o = all.find((x) => x.edge !== r.edge && d.edges[x.edge].from !== d.edges[r.edge].from && near(r, x));
+        // the longer of the two moves (or the only one that can)
+        if (!o || (o.inner && (r.hi - r.lo < o.hi - o.lo || (r.hi - r.lo === o.hi - o.lo && r.edge < o.edge)))) continue;
+        const e = d.edges[r.edge];
+        const mid = (middle(e.from) + middle(e.to)) / 2;
+        const dir = Math.abs(r.at - o.at) > 0.5 ? Math.sign(r.at - o.at) : Math.sign(r.at - mid) || 1;
+        const clear = (v: number) => {
+          const run: Rect = r.upright ? { x: v - 1, y: r.lo, width: 2, height: r.hi - r.lo } : { x: r.lo, y: v - 1, width: r.hi - r.lo, height: 2 };
+          if (boxes.some((b) => area(run, { x: b.x - 4, y: b.y - 4, width: b.width + 8, height: b.height + 8 }) > 0)) return false;
+          if (all.some((x) => x.edge !== r.edge && near({ ...r, at: v }, x))) return false;
+          return !frames.some((f) => {
+            const [fLo, fHi] = r.upright ? [f.y, f.y + f.height] : [f.x, f.x + f.width];
+            const fs = r.upright ? [f.x, f.x + f.width] : [f.y, f.y + f.height];
+            return Math.min(r.hi, fHi) - Math.max(r.lo, fLo) >= 24 && fs.some((w) => Math.abs(v - w) < 12);
+          });
+        };
+        // (where there's no room that way, past the other run's far side)
+        const next = [dir, -dir].flatMap((d) => [1, 1.5, 2, 2.5, 3].map((f) => o.at + d * GAP * f)).find(clear);
+        if (next === undefined) continue;
+        const id = edgeIds[r.edge];
+        const line = doc.get(id)!;
+        const m = doc.world(id);
+        const pts = pointsOf(r.edge);
+        for (const w of [pts[r.k], pts[r.k + 1]]) {
+          if (r.upright) w.x = next;
+          else w.y = next;
+        }
+        const inv = invert(m);
+        doc.set({ ...line, route: pts.slice(1, -1).map((w) => { const l = apply(inv, w); return { x: Math.round(l.x * 100) / 100, y: Math.round(l.y * 100) / 100 }; }) });
+        changed = true;
+        break;
+      }
+      if (!changed) break;
     }
   }
   // a group's title an edge runs over (one coming in over it, say) goes to the frame's other corner

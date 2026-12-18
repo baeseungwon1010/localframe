@@ -1,0 +1,35 @@
+{
+  "title": "채용 프로세스",
+  "subtitle": "지원부터 온보딩까지",
+  "direction": "down",
+  "nodes": [
+    { "id": "apply", "text": "지원서 제출", "shape": "pill" },
+    { "id": "screen", "text": "서류 심사", "note": "채용 담당자 검토" },
+    { "id": "pass1", "text": "서류 통과?", "shape": "diamond" },
+    "phone: 전화 인터뷰",
+    "tech: 기술 면접",
+    "culture: 컬처핏 면접",
+    { "id": "decide", "text": "최종 합격?", "shape": "diamond" },
+    { "id": "offer", "text": "오퍼 제시", "role": "primary" },
+    { "id": "accept", "text": "오퍼 수락?", "shape": "diamond" },
+    { "id": "onboard", "text": "온보딩", "role": "ok", "note": "장비 지급, 첫 주 교육" },
+    { "id": "reject", "text": "불합격 안내", "role": "danger" },
+    { "id": "pool", "text": "인재풀 등록", "role": "muted" }
+  ],
+  "edges": [
+    "apply -> screen",
+    "screen -> pass1",
+    "pass1 -> phone: 예",
+    "pass1 -> reject: 아니오",
+    "phone -> tech",
+    "tech -> culture",
+    "culture -> decide",
+    "decide -> offer: 예",
+    "decide -> reject: 아니오",
+    "offer -> accept",
+    "accept -> onboard: 예",
+    "accept --> offer: 협상",
+    "reject -> pool",
+    "pool --> screen: 6개월 후 재지원"
+  ]
+}

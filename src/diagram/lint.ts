@@ -245,7 +245,7 @@ function sharedRun(p: Point[], q: Point[]): number {
   return best;
 }
 
-function crossCount(p: Point[], q: Point[]): number {
+export function crossCount(p: Point[], q: Point[]): number {
   let n = 0;
   for (let i = 1; i < p.length; i++) for (let j = 1; j < q.length; j++) if (segmentsCross(p[i - 1], p[i], q[j - 1], q[j])) n++;
   return n;
