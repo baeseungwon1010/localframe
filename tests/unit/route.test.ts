@@ -58,3 +58,11 @@ describe('an elbow that has to turn back', () => {
     expect(pts[0]).toEqual({ x: 120, y: 0 });
   });
 });
+
+describe('an elbow whose stub meets a run just past its end', () => {
+  it('goes straight along that run instead of up and back', () => {
+    // leaving upward, for a point to the right two pixels lower
+    const pts = elbowRoute({ x: 0, y: 100 }, { x: 0, y: -1 }, 20, { x: 300, y: 102 }, { x: -1, y: 0 }, 20);
+    expect(pts.every((p) => p.y >= 100)).toBe(true);
+  });
+});
