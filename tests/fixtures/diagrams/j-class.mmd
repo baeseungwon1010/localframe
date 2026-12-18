@@ -1,0 +1,25 @@
+---
+title: Payment classes
+---
+classDiagram
+    class PaymentMethod {
+        <<interface>>
+        +charge(amount) Receipt
+        +refund(receipt)
+    }
+    class Card {
+        -String number
+        +charge(amount) Receipt
+    }
+    class Wallet {
+        +String provider
+        +charge(amount) Receipt
+    }
+    PaymentMethod <|.. Card
+    PaymentMethod <|.. Wallet
+    Order "1" *-- "1..*" LineItem
+    Order --> PaymentMethod : paid with
+    Order ..> Receipt
+    Customer "1" --> "*" Order : places
+    Order : +Date placedAt
+    Order : +total() Money
