@@ -102,6 +102,10 @@ export function lintDiagram(b: Built): { issues: Issue[]; size: { width: number;
       if (ends.has(other.id)) continue;
       if (pathHits(paths[i], shrink(other, 3))) {
         issues.push({ level: 'warn', code: 'edge-through-box', message: `The edge ${e.from} → ${e.to} runs through "${specOf.get(other.id)}". Reorder the nodes or edges, or split a long jump into steps.`, at: e.from });
+      } else if (headsInto(paths[i], other) && !d.edges.some((o) => o.from === e.from && specOf.get(other.id) === o.to)) {
+        // (a trunk shared with an edge to that box, from the same box, does go there)
+        // a long run that stops just short of another box, heading at it, reads as going there
+        issues.push({ level: 'warn', code: 'edge-along-box', message: `The edge ${e.from} → ${e.to} runs right next to "${specOf.get(other.id)}", so it looks like it goes there. Reorder the nodes, or report it: the builder keeps edges clear of other boxes.`, at: e.from });
       }
     }
   });
@@ -243,6 +247,24 @@ function sharedRun(p: Point[], q: Point[]): number {
     }
   }
   return best;
+}
+
+/** A run of 40px or more that turns within 16px of the box's side, heading straight at it. */
+function headsInto(path: Point[], r: Rect): boolean {
+  for (let k = 1; k + 1 < path.length; k++) {
+    const [p, q] = [path[k - 1], path[k]];
+    const [dx, dy] = [q.x - p.x, q.y - p.y];
+    if (Math.hypot(dx, dy) < 40) continue;
+    if (Math.abs(dy) < 0.5 && q.y > r.y && q.y < r.y + r.height) {
+      const gap = dx > 0 ? r.x - q.x : q.x - (r.x + r.width);
+      if (gap >= 0 && gap < 16) return true;
+    }
+    if (Math.abs(dx) < 0.5 && q.x > r.x && q.x < r.x + r.width) {
+      const gap = dy > 0 ? r.y - q.y : q.y - (r.y + r.height);
+      if (gap >= 0 && gap < 16) return true;
+    }
+  }
+  return false;
 }
 
 export function crossCount(p: Point[], q: Point[]): number {
