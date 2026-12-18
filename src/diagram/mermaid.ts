@@ -12,7 +12,7 @@ const HEADER = /^(?:flowchart|graph)(?:\s+(TB|TD|BT|LR|RL))?\s*;?\s*$/i;
 /** Whether text looks like a Mermaid flowchart (its first real line is the header). */
 export function isMermaid(text: string): boolean {
   const first = meaningfulLines(text)[0];
-  return !!first && HEADER.test(first);
+  return !!first && (HEADER.test(first) || STATE_HEADER.test(first));
 }
 
 /** The spec a Mermaid flowchart says. Throws an Error naming the line it can't read. */
@@ -20,13 +20,14 @@ export function specFromMermaid(text: string): DiagramSpec {
   const lines = meaningfulLines(text);
   // front matter's title, if there is one, is the diagram's
   const title = /^\s*---\n[\s\S]*?^title:\s*["']?(.+?)["']?\s*$[\s\S]*?\n---\n/m.exec(text.replace(/\r/g, ''))?.[1];
+  if (STATE_HEADER.test(lines[0] ?? '')) return specFromMermaidState(lines, title);
   const head = HEADER.exec(lines[0] ?? '');
-  if (!head) throw new Error('Not a Mermaid flowchart: it should start with "flowchart TD" or "flowchart LR".');
+  if (!head) throw new Error('Not a Mermaid flowchart: it should start with "flowchart TD" or "flowchart LR" (or "stateDiagram-v2").');
   const dir = (head[1] ?? 'TD').toUpperCase();
 
-  const nodes = new Map<string, { id: string; text?: string; shape?: Shape; group?: string }>();
+  const nodes = new Map<string, MNode>();
   const edges: NonNullable<DiagramSpec['edges']> = [];
-  const groups: { id: string; title?: string; in?: string }[] = [];
+  const groups: MGroup[] = [];
   const open: string[] = []; // subgraphs we're inside, innermost last
 
   const touch = (id: string, text?: string, shape?: Shape) => {
@@ -60,8 +61,32 @@ export function specFromMermaid(text: string): DiagramSpec {
       readChain(stmt, touch, edges);
     }
   }
-  // an edge to or from a subgraph (by its id) goes into its first node, or out of its last: a
-  // spec's edges join boxes, not groups
+  joinGroupEdges(nodes, edges, groups);
+  if (!nodes.size) throw new Error('The flowchart has no nodes.');
+
+  // empty subgraphs are dropped (one holding only subgraphs isn't empty)
+  const used = new Set([...nodes.values()].map((n) => n.group).filter(Boolean));
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const g of groups) if (g.in && used.has(g.id) && !used.has(g.in)) used.add(g.in), (grew = true);
+  }
+  return {
+    ...(title ? { title: clip(title, 120) } : {}),
+    direction: dir === 'LR' || dir === 'RL' ? 'right' : 'down',
+    nodes: [...nodes.values()].map((n) => ({ id: clip(n.id, 80), ...(n.text && n.text !== n.id ? { text: n.text } : {}), ...(n.shape ? { shape: n.shape } : {}), ...(n.group ? { group: n.group } : {}) })),
+    edges,
+    ...(used.size ? { groups: groups.filter((g) => used.has(g.id)) } : {}),
+  };
+}
+
+type MNode = { id: string; text?: string; note?: string; shape?: Shape; group?: string };
+type MGroup = { id: string; title?: string; in?: string };
+
+/**
+ * An edge to or from a group (by its id) goes into its first node, or out of its last: a spec's
+ * edges join boxes, not groups. A node of the group's name made only by such an edge goes.
+ */
+function joinGroupEdges(nodes: Map<string, MNode>, edges: NonNullable<DiagramSpec['edges']>, groups: MGroup[]) {
   const inGroup = (g: string) => {
     const within = (id: string | undefined): boolean => !!id && (id === g || within(groups.find((o) => o.id === id)?.in));
     return [...nodes.values()].filter((n) => within(n.group) && !groups.some((o) => o.id === n.id));
@@ -79,9 +104,119 @@ export function specFromMermaid(text: string): DiagramSpec {
     }
     if (used) nodes.delete(g.id);
   }
-  if (!nodes.size) throw new Error('The flowchart has no nodes.');
+}
 
-  // empty subgraphs are dropped (one holding only subgraphs isn't empty)
+const STATE_HEADER = /^stateDiagram(?:-v2)?\s*;?\s*$/i;
+
+/**
+ * A Mermaid state diagram: states and the transitions between them, with their words; [*] where
+ * it starts and ends (in each composite state too); a composite state as a group, one inside
+ * another; a <<choice>> as a decision; a state's description and notes as its note.
+ */
+function specFromMermaidState(lines: string[], title: string | undefined): DiagramSpec {
+  const nodes = new Map<string, MNode>();
+  const edges: NonNullable<DiagramSpec['edges']> = [];
+  const groups: MGroup[] = [];
+  const open: string[] = [];
+  let direction: 'right' | 'down' = 'down';
+  const fail = (stmt: string) => new Error(`Can't read this line of the state diagram: ${stmt}`);
+  const ID = String.raw`[\p{L}\p{N}_][\p{L}\p{N}_.-]*`;
+  const touch = (id: string) => {
+    const n = nodes.get(id) ?? { id };
+    if (!n.group && open.length && !groups.some((g) => g.id === id)) n.group = open[open.length - 1];
+    nodes.set(id, n);
+    return n;
+  };
+  // [*]: where the scope it's in starts (as a source) or ends (as a target)
+  const terminal = (end: boolean) => {
+    const scope = open[open.length - 1];
+    const id = `${end ? 'end' : 'start'}${scope ? `.${scope}` : ''}`;
+    const n = touch(`[*]${id}`);
+    n.text = end ? 'End' : 'Start';
+    n.shape = 'pill';
+    return n.id;
+  };
+  const addNote = (id: string, words: string) => {
+    const n = touch(id);
+    n.note = clip([n.note, cleanText(words)].filter(Boolean).join(' '), 300);
+  };
+  let note: { id: string; words: string[] } | null = null;
+  for (const line of lines.slice(1)) {
+    if (note) {
+      if (/^end\s+note$/i.test(line)) addNote(note.id, note.words.join(' ')), (note = null);
+      else note.words.push(line);
+      continue;
+    }
+    const stmt = line.replace(/:::[\w-]+/g, '').trim();
+    if (/^(classDef|class|style|linkStyle|click|accTitle|accDescr|hide|scale)\b/i.test(stmt) || stmt === '--') continue;
+    const dir = /^direction\s+(TB|TD|BT|LR|RL)$/i.exec(stmt);
+    if (dir) {
+      if (!open.length) direction = /LR|RL/i.test(dir[1]) ? 'right' : 'down';
+      continue;
+    }
+    if (stmt === '}') {
+      open.pop();
+      continue;
+    }
+    const nt = new RegExp(`^note\\s+(?:left|right|top|bottom)\\s+of\\s+(${ID})\\s*(?::\\s*(.*))?$`, 'iu').exec(stmt);
+    if (nt) {
+      if (nt[2] !== undefined) addNote(nt[1], nt[2]);
+      else note = { id: nt[1], words: [] };
+      continue;
+    }
+    // state "Long name" as Id, state Id, either opening a composite with {, or marked <<choice>>
+    const st = new RegExp(`^state\\s+(?:"([^"]*)"\\s+as\\s+(${ID})|(${ID}))\\s*(<<\\w+>>)?\\s*(\\{)?$`, 'iu').exec(stmt);
+    if (st) {
+      const id = st[2] ?? st[3];
+      if (st[5]) {
+        const parent = open[open.length - 1];
+        groups.push({ id, title: clip(cleanText(st[1] ?? id), 80), ...(parent ? { in: parent } : {}) });
+        open.push(id);
+        continue;
+      }
+      const n = touch(id);
+      if (st[1] !== undefined) n.text = clip(cleanText(st[1]), 200);
+      if (/choice/i.test(st[4] ?? '')) n.shape = 'diamond';
+      continue;
+    }
+    const tr = new RegExp(`^(\\[\\*\\]|${ID})\\s*-->\\s*(\\[\\*\\]|${ID})\\s*(?::\\s*(.*))?$`, 'u').exec(stmt);
+    if (tr) {
+      const from = tr[1] === '[*]' ? terminal(false) : touch(tr[1]).id;
+      const to = tr[2] === '[*]' ? terminal(true) : touch(tr[2]).id;
+      const label = tr[3] ? clip(cleanText(tr[3]), 80) : '';
+      edges.push({ from, to, ...(label ? { label } : {}) });
+      continue;
+    }
+    // Id : description (a second line under its name)
+    const desc = new RegExp(`^(${ID})\\s*:\\s*(.+)$`, 'u').exec(stmt);
+    if (desc) {
+      addNote(desc[1], desc[2]);
+      continue;
+    }
+    const bare = new RegExp(`^${ID}$`, 'u').exec(stmt);
+    if (bare) {
+      touch(stmt);
+      continue;
+    }
+    throw fail(stmt);
+  }
+  joinGroupEdges(nodes, edges, groups);
+  // a composite state's own [*] marks go: a transition into it goes on to the state its start leads
+  // to, and one out of it leaves from the states that lead to its end (its frame shows the rest)
+  const objs = edges.filter((e): e is Exclude<typeof e, string> => typeof e !== 'string');
+  for (const n of [...nodes.values()]) {
+    if (!n.group || !n.id.startsWith('[*]')) continue;
+    const start = n.id.startsWith('[*]start');
+    const ends = objs.filter((e) => (start ? e.from === n.id : e.to === n.id)).map((e) => (start ? e.to : e.from));
+    if (!ends.length) continue;
+    const through = objs.filter((e) => (start ? e.to === n.id : e.from === n.id));
+    const kept = objs.filter((e) => e.from !== n.id && e.to !== n.id);
+    for (const e of through) for (const x of ends) kept.push({ ...e, ...(start ? { to: x } : { from: x }) });
+    objs.splice(0, objs.length, ...kept);
+    nodes.delete(n.id);
+  }
+  edges.splice(0, edges.length, ...objs);
+  if (!nodes.size) throw new Error('The state diagram has no states.');
   const used = new Set([...nodes.values()].map((n) => n.group).filter(Boolean));
   for (let grew = true; grew; ) {
     grew = false;
@@ -89,8 +224,14 @@ export function specFromMermaid(text: string): DiagramSpec {
   }
   return {
     ...(title ? { title: clip(title, 120) } : {}),
-    direction: dir === 'LR' || dir === 'RL' ? 'right' : 'down',
-    nodes: [...nodes.values()].map((n) => ({ id: clip(n.id, 80), ...(n.text && n.text !== n.id ? { text: n.text } : {}), ...(n.shape ? { shape: n.shape } : {}), ...(n.group ? { group: n.group } : {}) })),
+    direction,
+    nodes: [...nodes.values()].map((n) => ({
+      id: clip(n.id, 80),
+      ...(n.text && n.text !== n.id ? { text: n.text } : {}),
+      ...(n.note ? { note: n.note } : {}),
+      ...(n.shape ? { shape: n.shape } : {}),
+      ...(n.group ? { group: n.group } : {}),
+    })),
     edges,
     ...(used.size ? { groups: groups.filter((g) => used.has(g.id)) } : {}),
   };

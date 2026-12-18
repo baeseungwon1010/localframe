@@ -1,0 +1,25 @@
+---
+title: Order lifecycle
+---
+stateDiagram-v2
+    direction LR
+    [*] --> Pending
+    Pending --> Paid : payment ok
+    Pending --> Cancelled : timeout
+    state "Awaiting stock" as Backorder
+    Paid --> Check
+    state Check <<choice>>
+    Check --> Backorder : out of stock
+    Check --> Fulfilment : in stock
+    Backorder --> Fulfilment : restocked
+    state Fulfilment {
+        [*] --> Picking
+        Picking --> Packing
+        Packing --> [*]
+    }
+    Fulfilment --> Shipped
+    Shipped --> Delivered
+    Delivered --> [*]
+    Cancelled --> [*]
+    Paid : charged to card
+    note right of Shipped : tracking number sent

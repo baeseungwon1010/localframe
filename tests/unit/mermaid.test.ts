@@ -108,4 +108,31 @@ describe('Mermaid flowcharts', () => {
     expect(spec.edges).toContainEqual({ from: 'a', to: 'f' });
     expect(spec.edges).toContainEqual({ from: 'g', to: 'z' });
   });
+
+  it('read a state diagram: [*] as start and end, a composite as a group, a choice as a decision', () => {
+    const spec = specFromMermaid(`stateDiagram-v2
+      [*] --> Idle
+      Idle --> Check : go
+      state Check <<choice>>
+      Check --> Work : yes
+      Check --> Idle : no
+      state "Doing work" as Work {
+        [*] --> A
+        A --> B
+        B --> [*]
+      }
+      Work --> [*]
+      Idle : waiting
+      note left of A : first step`);
+    const byId = new Map(spec.nodes.map((n) => (typeof n === 'string' ? [n, { id: n }] : [n.id, n])));
+    expect(spec.direction).toBe('down');
+    expect(byId.get('Check')).toMatchObject({ shape: 'diamond' });
+    expect(byId.get('Idle')).toMatchObject({ note: 'waiting' });
+    expect(byId.get('A')).toMatchObject({ group: 'Work', note: 'first step' });
+    expect(spec.groups).toEqual([{ id: 'Work', title: 'Doing work' }]);
+    // (into the composite: on to the state its start leads to; out of it: from the one before its end)
+    expect(spec.edges).toContainEqual({ from: 'Check', to: 'A', label: 'yes' });
+    expect(spec.edges).toContainEqual({ from: 'B', to: '[*]end' });
+    expect([...byId.keys()].filter((k) => k.startsWith('[*]'))).toEqual(['[*]start', '[*]end']);
+  });
 });
