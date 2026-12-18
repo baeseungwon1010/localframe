@@ -490,6 +490,38 @@ function buildWith(input: unknown, roundSkips: boolean): { built: Built; skips: 
     const n = doc.get(nodeIds.get(id)!)!;
     return across ? n.y + n.height / 2 : n.x + n.width / 2;
   };
+  // loops between boxes in one line could go round either side: each takes the side where fewer
+  // loops it would cross go round
+  const loopSide = new Map<number, boolean>(); // edge → round the far side (right, or bottom)
+  {
+    const flow = (id: string) => {
+      const n = doc.get(nodeIds.get(id)!)!;
+      return across ? [n.x, n.x + n.width] : [n.y, n.y + n.height];
+    };
+    const span = (i: number) => {
+      const [a, b] = [flow(d.edges[i].from), flow(d.edges[i].to)];
+      return [Math.min(a[0], b[0]), Math.max(a[1], b[1])];
+    };
+    const loops = d.edges
+      .map((_, i) => i)
+      .filter((i) => {
+        const e = d.edges[i];
+        return (back.has(i) || layer.get(e.from)! > layer.get(e.to)!) && Math.abs(middle(e.from) - middle(e.to)) <= 1;
+      });
+    // (longest first; one loop inside another's stretch nests round it without crossing, so only
+    // loops that overlap in part count against a side)
+    loops.sort((p, q) => span(q)[1] - span(q)[0] - (span(p)[1] - span(p)[0]));
+    for (const i of loops) {
+      const [lo, hi] = span(i);
+      const count = (far: boolean) =>
+        [...loopSide].filter(([j, f]) => {
+          const [l, h] = span(j);
+          const nested = (l <= lo && hi <= h) || (lo <= l && h <= hi);
+          return f === far && Math.min(hi, h) - Math.max(lo, l) > 0 && !nested;
+        }).length;
+      loopSide.set(i, count(true) <= count(false));
+    }
+  }
   const sides = d.edges.map((e, i) => {
     const la = layer.get(e.from)!;
     const lb = layer.get(e.to)!;
@@ -499,7 +531,7 @@ function buildWith(input: unknown, roundSkips: boolean): { built: Built; skips: 
       return across ? (before ? (['bottom', 'top'] as const) : (['top', 'bottom'] as const)) : before ? (['right', 'left'] as const) : (['left', 'right'] as const);
     }
     if (back.has(i) || la > lb) {
-      const before = middle(e.from) < middle(e.to) - 1;
+      const before = loopSide.has(i) ? !loopSide.get(i) : middle(e.from) < middle(e.to) - 1;
       return across ? (before ? (['top', 'top'] as const) : (['bottom', 'bottom'] as const)) : before ? (['left', 'left'] as const) : (['right', 'right'] as const);
     }
     return across ? (['right', 'left'] as const) : (['bottom', 'top'] as const);

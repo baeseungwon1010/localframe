@@ -1,0 +1,19 @@
+flowchart TD
+    dev([Developer push]) --> pr[Open pull request]
+    subgraph CI [Continuous integration]
+        pr --> lint[Lint and typecheck]
+        lint --> test[Unit tests]
+        test --> build[Build image]
+    end
+    build --> reg[(Container registry)]
+    subgraph CD [Delivery]
+        reg --> stage[Deploy to staging]
+        stage --> e2e[E2E tests]
+        e2e -- pass --> approve{Manual approval}
+        approve -- approved --> prod[Deploy to production]
+        prod --> monitor[Monitor metrics]
+    end
+    e2e -. fail .-> pr
+    approve -- rejected --> pr
+    monitor -.-> rollback[Rollback]
+    rollback -.-> reg
