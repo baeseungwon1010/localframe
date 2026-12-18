@@ -501,7 +501,8 @@ export function buildDiagram(input: unknown): Built {
         const at = spread.get(key);
         if (at === undefined || spread.has(otherKey) || !alone(other === a ? e.from : e.to, otherSide)) continue;
         const t = (pos(moved, at) - pos(other, 0)) / len(other);
-        if (t > 0.15 && t < 0.85) spread.set(otherKey, Math.round(t * 1000) / 1000);
+        // (unrounded: the two ends must meet the same line exactly, or a hair's jog stays in)
+        if (t > 0.15 && t < 0.85) spread.set(otherKey, t);
       }
     });
     // an edge arriving just where another leaves the box across the gap would run down the same
