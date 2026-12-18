@@ -41,6 +41,7 @@ const NODE_MAX_WIDTH = 300;
 const ROW_GAP = 40; // between boxes in one layer
 const LAYER_GAP = 64; // between layers, before room for edge labels
 const GROUP_PAD = 28;
+const ELBOW_LANE = 20; // a loop's run, out past the boxes beside it
 const GROUP_TITLE = 34; // room above a group's boxes for its title
 const MARGIN = 48;
 
@@ -825,6 +826,72 @@ function buildWith(input: unknown, roundSkips: boolean): { built: Built; skips: 
         doc.set({ ...line, route: pts.slice(1, -1).map((w) => { const l = apply(inv, w); return { x: Math.round(l.x * 100) / 100, y: Math.round(l.y * 100) / 100 }; }) });
       }
     }
+  }
+  // a loop goes round the outside: its run along the flow is taken out past every box (and
+  // group frame) beside it, so it doesn't thread between them
+  {
+    const frames = behind.filter((n) => n.type !== 'TEXT');
+    const boxes = [...[...nodeIds.values()].map((id) => doc.worldBounds(id)), ...frames.map((f) => ({ x: f.x, y: f.y, width: f.width, height: f.height }))];
+    d.edges.forEach((e, i) => {
+      const [sa, sb] = sides[i];
+      if (sa !== sb || !(back.has(i) || layer.get(e.from)! > layer.get(e.to)!)) return;
+      const id = edgeIds[i];
+      const line = doc.get(id)!;
+      const m = doc.world(id);
+      const pts = linePoints(line).map((p) => apply(m, p));
+      // the run along the flow (across the page when going down, the other way going right)
+      const alongX = across; // going right, the flow is along x: the outer run is horizontal
+      const sign = sa === 'bottom' || sa === 'right' ? 1 : -1;
+      // every run along the flow (a loop can jog from one to another) goes out to one line,
+      // past the boxes any of them is level with
+      const runs: number[] = [];
+      for (let j = 1; j + 2 < pts.length; j++) {
+        const [p, q] = [pts[j], pts[j + 1]];
+        if (alongX ? Math.abs(p.y - q.y) < 0.5 : Math.abs(p.x - q.x) < 0.5) runs.push(j);
+      }
+      if (!runs.length) return;
+      const edge = (b: Rect) => (alongX ? (sign > 0 ? b.y + b.height : b.y) : sign > 0 ? b.x + b.width : b.x);
+      let target = -Infinity * sign;
+      let blocked = false;
+      for (const j of runs) {
+        const [p, q] = [pts[j], pts[j + 1]];
+        const [lo, hi] = alongX ? [Math.min(p.x, q.x), Math.max(p.x, q.x)] : [Math.min(p.y, q.y), Math.max(p.y, q.y)];
+        const at = alongX ? p.y : p.x;
+        target = sign > 0 ? Math.max(target, at) : Math.min(target, at);
+        for (const b of boxes) {
+          const level = (alongX ? Math.min(hi, b.x + b.width) - Math.max(lo, b.x) : Math.min(hi, b.y + b.height) - Math.max(lo, b.y)) > 0;
+          // (boxes it's already past don't count, nor ones level with either end: the way out
+          // to the run crosses their row, and they'd have it cut through them)
+          if (!level || sign * (edge(b) - at) <= 1 - ELBOW_LANE) continue;
+          const atEnd = [pts[0], pts[pts.length - 1]].some((w) => (alongX ? w.y >= b.y && w.y <= b.y + b.height : w.x >= b.x && w.x <= b.x + b.width));
+          if (atEnd) continue;
+          blocked = true;
+          const out = edge(b) + sign * ELBOW_LANE;
+          target = sign > 0 ? Math.max(target, out) : Math.min(target, out);
+        }
+      }
+      if (!blocked) return;
+      const before = pts.map((w) => ({ ...w }));
+      for (const j of runs) {
+        for (const w of [pts[j], pts[j + 1]]) {
+          if (alongX) w.y = target;
+          else w.x = target;
+        }
+      }
+      // and only if the new way round cuts through nothing
+      const ownEnds = [nodeIds.get(e.from)!, nodeIds.get(e.to)!].map((id) => doc.worldBounds(id));
+      const through = pts.slice(1).some((q, j) => {
+        const p = pts[j];
+        const seg = { x: Math.min(p.x, q.x) - 1, y: Math.min(p.y, q.y) - 1, width: Math.abs(p.x - q.x) + 2, height: Math.abs(p.y - q.y) + 2 };
+        return boxes.some((b) => !ownEnds.some((o) => o.x === b.x && o.y === b.y && o.width === b.width) && b.width < 2000 && area(seg, { x: b.x + 3, y: b.y + 3, width: b.width - 6, height: b.height - 6 }) > 0 && !frames.some((f) => f.x === b.x && f.y === b.y));
+      });
+      if (through) {
+        pts.splice(0, pts.length, ...before);
+        return;
+      }
+      const inv = invert(m);
+      doc.set({ ...line, route: pts.slice(1, -1).map((w) => { const l = apply(inv, w); return { x: Math.round(l.x * 100) / 100, y: Math.round(l.y * 100) / 100 }; }) });
+    });
   }
   // two edges that land on one side of a box and cross on the way swap places there, where that
   // leaves fewer crossings (which comes first along a side can't always be told before routing)
