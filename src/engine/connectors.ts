@@ -181,7 +181,9 @@ export function elbowRoute(a: Point, da: Point, padA: number, b: Point, db: Poin
     // (a few pixels back is only the stub meeting a run level with the end: that goes)
     const straight = Math.abs((q.x - p.x) * (r.y - q.y) - (q.y - p.y) * (r.x - q.x)) < 0.01;
     const onward = (q.x - p.x) * (r.x - q.x) + (q.y - p.y) * (r.y - q.y) >= 0;
-    if (straight && (onward || Math.hypot(r.x - p.x, r.y - p.y) < 10)) out.splice(i, 1);
+    // (nor does a stub that runs a few pixels past the turn and comes back to it)
+    const short = Math.hypot(r.x - p.x, r.y - p.y) < 10 || (i + 1 < out.length - 1 && Math.hypot(r.x - q.x, r.y - q.y) < 10);
+    if (straight && (onward || short)) out.splice(i, 1);
   }
   return out.slice(1, -1);
 }

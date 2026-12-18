@@ -806,3 +806,14 @@ describe('groups that follow one another leaving a layer empty', () => {
     }
   });
 });
+
+describe('a stub that would run a pixel past its turn', () => {
+  it('turns at once, so no later step can pull that pixel out into a slant', () => {
+    const b = buildDiagram(JSON.parse(readFileSync(join(__dirname, '../fixtures/fuzz-overshoot.json'), 'utf8')));
+    for (const l of b.doc.all()) {
+      if (l.type !== 'LINE') continue;
+      const pts = linePoints(l).map((p) => apply(b.doc.world(l.id), p));
+      expect(pts.slice(1).every((q, k) => Math.abs(q.x - pts[k].x) < 1 || Math.abs(q.y - pts[k].y) < 1)).toBe(true);
+    }
+  });
+});
