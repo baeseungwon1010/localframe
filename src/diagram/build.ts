@@ -425,7 +425,7 @@ export function buildDiagram(input: unknown): Built {
   const paths = edgeIds.map(worldPath);
   const solids: Rect[] = [...[...nodeIds.values()].map((id) => doc.worldBounds(id)), ...behind.filter((n) => n.type === 'TEXT').map((n) => doc.worldBounds(n.id))];
   const words: Rect[] = [];
-  // the picture ends where the boxes and frames do: words past that are cut off
+  // the picture ends where the boxes and frames do: words past that widen it
   // (and the margin around it, 12px of which words may use)
   const content = [...solids, ...behind.map((n) => doc.worldBounds(n.id)), ...paths.flat().map((p) => ({ x: p.x, y: p.y, width: 0, height: 0 }))];
   const inside = {
@@ -454,7 +454,8 @@ export function buildDiagram(input: unknown): Built {
     };
     const cost = (r: Rect) =>
       solids.reduce((c, o) => c + area(r, o), 0) * 4 +
-      outside(r) * 4 +
+      // past the edge only widens the picture (its bounds take the words in): better than hiding them
+      outside(r) * 0.5 +
       words.reduce((c, o) => c + area(r, o), 0) * 4 +
       paths.reduce((c, path, j) => c + (j === i ? 0 : crossings(path, r) * 400), 0);
     let best = { t: tries[0], rect: rectAt(tries[0]), cost: Infinity };
@@ -468,6 +469,11 @@ export function buildDiagram(input: unknown): Built {
     words.push(best.rect);
     if (Math.abs(best.t - 0.5) > 1e-6) doc.set({ ...line, labelAt: Math.round(best.t * 1000) / 1000 });
   });
+  // words that stick out past the margin push the whole diagram over, so the title still lines up
+  // with the left of everything
+  const ox = Math.max(0, Math.ceil(MARGIN - Math.min(MARGIN, ...words.map((r) => r.x))));
+  const oy = Math.max(0, Math.ceil(MARGIN + head - Math.min(MARGIN + head, ...words.map((r) => r.y))));
+  if (ox || oy) for (const n of [...doc.all()]) if (n.parentId === null) doc.set({ ...n, x: n.x + ox, y: n.y + oy });
 
   // title and subtitle, top left
   const heading: SceneNode[] = [];
