@@ -339,3 +339,19 @@ describe('a box beside another in one step', () => {
     expect(pts.length).toBe(2);
   });
 });
+
+describe('a chain of steps', () => {
+  it('runs straight even when its boxes are different shapes', () => {
+    const b = buildDiagram({
+      direction: 'right',
+      nodes: ['a', { id: 'q', shape: 'diamond' }, 'fix', { id: 'merge', shape: 'cylinder' }, { id: 'tag', shape: 'chevron' }, { id: 'deploy', shape: 'parallelogram' }],
+      edges: ['a -> q', 'q -> fix: no', 'q -> merge: yes', 'merge -> tag', 'tag -> deploy'],
+    });
+    const mid = (id: string) => {
+      const n = b.doc.get(b.ids.nodes.get(id)!)!;
+      return n.y + n.height / 2;
+    };
+    expect(mid('tag')).toBe(mid('merge'));
+    expect(mid('deploy')).toBe(mid('merge'));
+  });
+});

@@ -335,7 +335,33 @@ export function buildDiagram(input: unknown): Built {
       if (sweep % 2 === 0) for (const row of rows.slice(1)) settle(row, [-1]);
       else for (const row of [...rows].reverse().slice(1)) settle(row, [1]);
     }
-    for (const row of rows) settle(row, [-1, 1]);
+    // last, both sides at once; but a link in a chain (one edge in from a box with one edge out)
+    // keeps to the box before it, so the chain runs straight
+    const chained = (id: string) => {
+      const prev = neighbours(id, [-1]);
+      return prev.length === 1 && neighbours(prev[0], [1]).length === 1;
+    };
+    for (const row of rows) {
+      settle(row, [-1, 1]);
+      if (row.some(chained)) settleChain(row);
+    }
+    function settleChain(row: string[]) {
+      // the chained boxes want exactly the box before them; the rest stay where they are
+      const keep = new Map(row.map((id) => [id, start(pos(id))]));
+      for (const id of row) {
+        if (!chained(id)) continue;
+        const prev = pos(neighbours(id, [-1])[0]);
+        keep.set(id, start(prev) + size(prev) / 2 - size(pos(id)) / 2);
+      }
+      // in order, with their gaps: pushed on from the left where they'd overlap
+      let end = -Infinity;
+      row.forEach((id, i) => {
+        const p = pos(id);
+        const at = Math.round(Math.max(keep.get(id)!, end + gapBefore(row, i)));
+        placed.set(id, across ? { ...p, y: at } : { ...p, x: at });
+        end = at + size(p);
+      });
+    }
   }
 
   // a frame spans every layer its group is in, and each layer is centred on its own: a box outside
