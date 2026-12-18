@@ -327,12 +327,12 @@ describe('a store only one box uses', () => {
 });
 
 describe('a box beside another in one step', () => {
-  it('shares its facing side with a loop arriving there, each end at its own point, straight across', () => {
+  it('is joined straight across, and a loop back to the box goes round its other side', () => {
     const b = buildDiagram({ direction: 'down', nodes: ['agent', { id: 'crm', shape: 'cylinder' }, 'q', 'bug'], edges: ['agent <-> crm', 'agent -> q', 'q -> bug', 'bug --> agent: fixed'] });
     const [toCrm, , , loop] = b.ids.edges.map((id) => b.doc.get(id)!);
     expect(toCrm.startBind!.anchor).toBe('right');
-    expect(loop.endBind!.anchor).toBe('right');
-    expect(toCrm.startBind!.at).not.toBe(loop.endBind!.at);
+    // (round the side the store sits on, it would squeeze in between the two)
+    expect(loop.endBind!.anchor).toBe('left');
     // straight across: both ends of the edge to the store at one height
     const m = b.doc.world(toCrm.id);
     const pts = linePoints(toCrm).map((p) => apply(m, p));

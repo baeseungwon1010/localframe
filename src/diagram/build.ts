@@ -551,7 +551,11 @@ function buildWith(input: unknown, roundSkips: boolean): { built: Built; skips: 
       return across ? (before ? (['bottom', 'top'] as const) : (['top', 'bottom'] as const)) : before ? (['right', 'left'] as const) : (['left', 'right'] as const);
     }
     if (back.has(i) || la > lb) {
-      const before = loopSide.has(i) ? !loopSide.get(i) : middle(e.from) < middle(e.to) - 1;
+      let before = loopSide.has(i) ? !loopSide.get(i) : middle(e.from) < middle(e.to) - 1;
+      // (not round a side another box in the same step sits on, where it'd squeeze in between)
+      const blocked = (id: string, low: boolean) => rows[layer.get(id)!].some((o) => o !== id && (low ? middle(o) < middle(id) : middle(o) > middle(id)));
+      const shut = (low: boolean) => blocked(e.from, low) || blocked(e.to, low);
+      if (shut(before) && !shut(!before)) before = !before;
       return across ? (before ? (['top', 'top'] as const) : (['bottom', 'bottom'] as const)) : before ? (['left', 'left'] as const) : (['right', 'right'] as const);
     }
     return across ? (['right', 'left'] as const) : (['bottom', 'top'] as const);
