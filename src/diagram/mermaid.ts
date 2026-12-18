@@ -3,7 +3,7 @@ import type { DiagramSpec, Shape } from './spec.ts';
 type Role = NonNullable<Extract<DiagramSpec['nodes'][number], object>['role']>;
 
 /**
- * Mermaid charts (flowcharts, state, ER and class diagrams) read as diagram specs, so a chart
+ * Mermaid charts (flowcharts, sequence, state, ER and class diagrams, mind maps) read as diagram specs, so a chart
  * someone already has (or an AI wrote in Mermaid) is drawn by our builder. Only what a spec can say
  * is kept: nodes and their shapes, edges with their words, dashes and arrowheads, subgraphs as
  * groups (one inside another too), the direction, and a role read from a class or fill. Other
@@ -12,12 +12,12 @@ type Role = NonNullable<Extract<DiagramSpec['nodes'][number], object>['role']>;
 
 const HEADER = /^(?:flowchart|graph)(?:\s+(TB|TD|BT|LR|RL))?\s*;?\s*$/i;
 // (Mermaid charts of other kinds: known, so they get a clear answer rather than a parse error)
-const OTHER_HEADER = /^(sequenceDiagram|gantt|pie|journey|gitGraph|timeline|quadrantChart|requirementDiagram|C4\w+|sankey(?:-beta)?|xychart(?:-beta)?|block(?:-beta)?|packet(?:-beta)?|kanban|architecture(?:-beta)?|radar(?:-beta)?|treemap(?:-beta)?)\b/;
+const OTHER_HEADER = /^(gantt|pie|journey|gitGraph|timeline|quadrantChart|requirementDiagram|C4\w+|sankey(?:-beta)?|xychart(?:-beta)?|block(?:-beta)?|packet(?:-beta)?|kanban|architecture(?:-beta)?|radar(?:-beta)?|treemap(?:-beta)?)\b/;
 
 /** Whether text looks like a Mermaid chart we read (its first real line is the header). */
 export function isMermaid(text: string): boolean {
   const first = meaningfulLines(text)[0];
-  return !!first && [HEADER, STATE_HEADER, ER_HEADER, CLASS_HEADER, MINDMAP_HEADER, OTHER_HEADER].some((h) => h.test(first));
+  return !!first && [HEADER, STATE_HEADER, ER_HEADER, CLASS_HEADER, MINDMAP_HEADER, SEQUENCE_HEADER, OTHER_HEADER].some((h) => h.test(first));
 }
 
 /** The spec a Mermaid chart says. Throws an Error naming the line it can't read. */
@@ -29,14 +29,15 @@ export function specFromMermaid(text: string): DiagramSpec {
   if (ER_HEADER.test(lines[0] ?? '')) return specFromMermaidER(lines, title);
   if (CLASS_HEADER.test(lines[0] ?? '')) return specFromMermaidClass(lines, title);
   if (MINDMAP_HEADER.test(lines[0] ?? '')) return specFromMermaidMindmap(text, title);
+  if (SEQUENCE_HEADER.test(lines[0] ?? '')) return specFromMermaidSequence(lines, title);
   const other = OTHER_HEADER.exec(lines[0] ?? '');
-  if (other) throw new Error(`A Mermaid ${other[1]} isn't drawn here: flowcharts, state, ER and class diagrams and mind maps are. Write it as a flowchart, or as a diagram spec.`);
+  if (other) throw new Error(`A Mermaid ${other[1]} isn't drawn here: flowcharts, sequence, state, ER and class diagrams and mind maps are. Write it as a flowchart, or as a diagram spec.`);
   const head = HEADER.exec(lines[0] ?? '');
-  if (!head) throw new Error('Not a Mermaid flowchart: it should start with "flowchart TD" or "flowchart LR" (or "stateDiagram-v2", "erDiagram", "classDiagram", "mindmap").');
+  if (!head) throw new Error('Not a Mermaid flowchart: it should start with "flowchart TD" or "flowchart LR" (or "sequenceDiagram", "stateDiagram-v2", "erDiagram", "classDiagram", "mindmap").');
   const dir = (head[1] ?? 'TD').toUpperCase();
 
   const nodes = new Map<string, MNode>();
-  const edges: NonNullable<DiagramSpec['edges']> = [];
+  const edges: Link[] = [];
   const groups: MGroup[] = [];
   const open: string[] = []; // subgraphs we're inside, innermost last
   const styles = new Styles();
@@ -96,12 +97,14 @@ export function specFromMermaid(text: string): DiagramSpec {
 
 type MNode = { id: string; text?: string; note?: string; shape?: Shape; group?: string };
 type MGroup = { id: string; title?: string; in?: string };
+/** An edge of a spec in the long form. */
+type Link = Extract<NonNullable<DiagramSpec['edges']>[number], { from: string }>;
 
 /**
  * An edge to or from a group (by its id) goes into its first node, or out of its last: a spec's
  * edges join boxes, not groups. A node of the group's name made only by such an edge goes.
  */
-function joinGroupEdges(nodes: Map<string, MNode>, edges: NonNullable<DiagramSpec['edges']>, groups: MGroup[]) {
+function joinGroupEdges(nodes: Map<string, MNode>, edges: Link[], groups: MGroup[]) {
   const inGroup = (g: string) => {
     const within = (id: string | undefined): boolean => !!id && (id === g || within(groups.find((o) => o.id === id)?.in));
     return [...nodes.values()].filter((n) => within(n.group) && !groups.some((o) => o.id === n.id));
@@ -113,13 +116,12 @@ function joinGroupEdges(nodes: Map<string, MNode>, edges: NonNullable<DiagramSpe
     if (!members.length) continue;
     // (its first node is one nothing in it leads to; its last, one that leads nowhere in it)
     const ids = new Set(members.map((n) => n.id));
-    const inner = edges.filter((e): e is Exclude<typeof e, string> => typeof e !== 'string' && ids.has(e.from) && ids.has(e.to));
+    const inner = edges.filter((e) => ids.has(e.from) && ids.has(e.to));
     const first = members.find((n) => !inner.some((e) => e.to === n.id)) ?? members[0];
     // (where every member leads on inside it, round and round, it's left from where it's entered)
     const last = [...members].reverse().find((n) => !inner.some((e) => e.from === n.id)) ?? first;
     let used = false;
     for (const e of edges) {
-      if (typeof e === 'string') continue;
       if (e.to === g.id) (e.to = first.id), (used = true);
       if (e.from === g.id) (e.from = last.id), (used = true);
     }
@@ -136,7 +138,7 @@ const STATE_HEADER = /^stateDiagram(?:-v2)?\s*;?\s*$/i;
  */
 function specFromMermaidState(lines: string[], title: string | undefined): DiagramSpec {
   const nodes = new Map<string, MNode>();
-  const edges: NonNullable<DiagramSpec['edges']> = [];
+  const edges: Link[] = [];
   const groups: MGroup[] = [];
   const open: string[] = [];
   let direction: 'right' | 'down' = 'down';
@@ -410,7 +412,7 @@ const ER_WORD_ENDS = (w: string) =>
 function specFromMermaidER(lines: string[], title: string | undefined): DiagramSpec {
   const ID = String.raw`[\p{L}\p{N}_][\p{L}\p{N}_-]*`;
   const nodes = new Map<string, MNode & { attrs: string[] }>();
-  const edges: NonNullable<DiagramSpec['edges']> = [];
+  const edges: Link[] = [];
   let direction: 'right' | 'down' = 'down';
   const styles = new Styles();
   const touch = (raw: string) => {
@@ -509,7 +511,7 @@ function specFromMermaidClass(lines: string[], title: string | undefined): Diagr
   // (a name in backticks may hold anything but a backtick)
   const ID = String.raw`(?:\x60[^\x60]+\x60|[\p{L}\p{N}_][\p{L}\p{N}_.-]*(?:~[^~]*~)?)`;
   const nodes = new Map<string, MNode & { members: string[]; kind?: string }>();
-  const edges: NonNullable<DiagramSpec['edges']> = [];
+  const edges: Link[] = [];
   const groups: MGroup[] = [];
   let space: string | undefined;
   let direction: 'right' | 'down' = 'down';
@@ -634,6 +636,109 @@ function specFromMermaidClass(lines: string[], title: string | undefined): Diagr
 }
 
 const MINDMAP_HEADER = /^mindmap\s*;?\s*$/i;
+const SEQUENCE_HEADER = /^sequenceDiagram\s*;?\s*$/;
+
+// a message's arrow: dashed or not, and where its heads are (x and ) ends drawn as arrowheads)
+const SEQ_ARROWS: { mark: string; dashed: boolean; arrow?: 'none' | 'both' }[] = [
+  { mark: '<<-->>', dashed: true, arrow: 'both' },
+  { mark: '<<->>', dashed: false, arrow: 'both' },
+  { mark: '-->>', dashed: true },
+  { mark: '->>', dashed: false },
+  { mark: '--x', dashed: true },
+  { mark: '-x', dashed: false },
+  { mark: '--)', dashed: true },
+  { mark: '-)', dashed: false },
+  { mark: '-->', dashed: true, arrow: 'none' },
+  { mark: '->', dashed: false, arrow: 'none' },
+];
+const SEQ_ID = String.raw`[^\s:;,+<>()-][^\s:;,+<>()]*?`;
+
+/**
+ * A sequence diagram: its participants in the order they're named or first speak, each message in
+ * turn, its notes, and its blocks (loop, alt, opt, par...) with their branches. Activations, and
+ * boxes round participants, are dropped.
+ */
+function specFromMermaidSequence(lines: string[], title: string | undefined): DiagramSpec {
+  const nodes = new Map<string, { id: string; text?: string; shape?: Shape }>();
+  const edges: NonNullable<DiagramSpec['edges']> = [];
+  let depth = 0;
+  const skipped: number[] = [];
+  let heading = title;
+  let numbered = 0;
+  const touch = (raw: string) => {
+    const id = clip(raw.trim(), 80);
+    if (!nodes.has(id)) nodes.set(id, { id });
+    return nodes.get(id)!;
+  };
+  const arrows = SEQ_ARROWS.map((a) => a.mark.replace(/[()+.]/g, '\\$&')).join('|');
+  const message = new RegExp(`^(${SEQ_ID})\\s*(${arrows})\\s*[+-]?\\s*(${SEQ_ID})\\s*(?::\\s*(.*))?$`, 'u');
+  for (const stmt of lines.slice(1)) {
+    const t = /^title\s*:?\s*(.+)$/i.exec(stmt);
+    if (t) {
+      heading ??= clip(cleanText(t[1]), 120);
+      continue;
+    }
+    if (/^autonumber\b/i.test(stmt)) {
+      numbered = 1;
+      continue;
+    }
+    // participant A, actor B as Bob (a person drawn as a pill), create participant C
+    const who = /^(?:create\s+)?(participant|actor)\s+(.+?)(?:\s+as\s+(.+))?$/i.exec(stmt);
+    if (who) {
+      const kind = /"type"\s*:\s*"(\w+)"/.exec(who[2])?.[1];
+      const n = touch(who[2].replace(/@\{.*\}$/, ''));
+      if (who[3]) n.text = clip(cleanText(who[3]), 200);
+      if (who[1].toLowerCase() === 'actor' || kind === 'actor') n.shape = 'pill';
+      else if (kind === 'database') n.shape = 'cylinder';
+      continue;
+    }
+    const note = /^note\s+(?:(?:left|right)\s+of|over)\s+([^:]+?)\s*:\s*(.+)$/i.exec(stmt);
+    if (note) {
+      const over = note[1].split(',').map((s) => touch(s).id).slice(0, 2);
+      edges.push({ note: clip(cleanText(note[2]), 300), over: over.length === 1 ? over[0] : over });
+      continue;
+    }
+    // a block, a branch of it, and its end
+    const block = /^(loop|alt|else|opt|par|and|critical|option|break)\b\s*(.*)$/i.exec(stmt);
+    if (block) {
+      const words = cleanText(block[2]);
+      edges.push({ block: block[1].toLowerCase() as 'loop', ...(words ? { label: clip(words, 120) } : {}) });
+      depth += /^(else|and|option)$/i.test(block[1]) ? 0 : 1;
+      continue;
+    }
+    // (rect and box open blocks of their own, which aren't drawn: their ends are dropped too)
+    if (/^(rect|box)\b/i.test(stmt)) {
+      skipped.push(depth);
+      continue;
+    }
+    if (/^end$/i.test(stmt)) {
+      if (skipped.length && skipped[skipped.length - 1] === depth) skipped.pop();
+      else if (depth > 0) {
+        depth--;
+        edges.push({ block: 'end' });
+      }
+      continue;
+    }
+    if (/^(activate|deactivate|destroy|links?|properties|details)\b/i.test(stmt)) continue;
+    const m = message.exec(stmt);
+    if (m) {
+      const way = SEQ_ARROWS.find((a) => a.mark === m[2])!;
+      const [from, to] = [touch(m[1]), touch(m[3])];
+      const words = m[4] ? cleanText(m[4]) : '';
+      const label = clip(numbered ? `${numbered++}. ${words}`.trim() : words, 80);
+      edges.push({ from: from.id, to: to.id, ...(label ? { label } : {}), ...(way.dashed ? { style: 'dashed' as const } : {}), ...(way.arrow ? { arrow: way.arrow } : {}) });
+      continue;
+    }
+    throw new Error(`Can't read this line of the sequence diagram: ${stmt}`);
+  }
+  if (!nodes.size) throw new Error('The sequence diagram has no participants.');
+  return {
+    kind: 'sequence',
+    ...(heading ? { title: heading } : {}),
+    nodes: [...nodes.values()].map((n) => (n.text === undefined && !n.shape ? n.id : { id: n.id, ...(n.text !== undefined ? { text: n.text } : {}), ...(n.shape ? { shape: n.shape } : {}) })),
+    edges: edges.slice(0, 400),
+  };
+}
 
 /**
  * A Mermaid mind map: each line a topic, under the one above it that's indented less, joined to it
@@ -646,7 +751,7 @@ function specFromMermaidMindmap(text: string, title: string | undefined): Diagra
   if (fm) body = body.slice(fm[0].length);
   const raw = body.split('\n').map((l) => l.replace(/%%.*$/, '')).filter((l) => l.trim());
   const nodes: { id: string; text: string; shape?: Shape }[] = [];
-  const edges: NonNullable<DiagramSpec['edges']> = [];
+  const edges: Link[] = [];
   const stack: { indent: number; id: string }[] = [];
   const used = new Set<string>();
   for (const line of raw.slice(1)) {
@@ -750,7 +855,7 @@ const LINK = /^(<|o|x)?(-\.+-|-{2,}|={2,}|~{3,})(>|o|x)?(?:\s*\|([^|]*)\|)?/;
 type Touch = (id: string, text?: string, shape?: Shape) => void;
 
 /** A statement like `A[Start] --> B{Ok?} -->|yes| C & D`. */
-function readChain(stmt: string, touch: Touch, edges: NonNullable<DiagramSpec['edges']>, tag: (id: string, cls: string) => void) {
+function readChain(stmt: string, touch: Touch, edges: Link[], tag: (id: string, cls: string) => void) {
   let rest = stmt;
   const fail = () => new Error(`Can't read this line of the flowchart: ${stmt}`);
   const readNodes = (): string[] => {

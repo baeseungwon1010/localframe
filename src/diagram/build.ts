@@ -12,6 +12,7 @@ import { layoutText } from '../engine/text.ts';
 import { crossCount, lintDiagram, sharedRun } from './lint.ts';
 import { shapeVector } from '../engine/vector.ts';
 import { type Diagram, type SpecNode, groupPath, readSpec } from './spec.ts';
+import { buildSequence } from './sequence.ts';
 
 /**
  * Turns a diagram spec into a localframe file: boxes sized to their words, laid out in layers
@@ -32,9 +33,9 @@ export const TYPE = {
 
 type Anchor = (typeof ANCHORS)[number];
 
-const MUTED_TEXT = '#55595F';
+export const MUTED_TEXT = '#55595F';
 const FONT = 'Inter';
-const BACKGROUND = '#F7F7F5';
+export const BACKGROUND = '#F7F7F5';
 const PAD = 24; // inside a box, around its words
 const NODE_MIN = { width: 150, height: 64 };
 const NODE_MAX_WIDTH = 300;
@@ -44,7 +45,7 @@ const ROOM = 24; // more between boxes and layers, where edges squeezed between 
 const GROUP_PAD = 28;
 const ELBOW_LANE = 20; // a loop's run, out past the boxes beside it
 const GROUP_TITLE = 34; // room above a group's boxes for its title
-const MARGIN = 48;
+export const MARGIN = 48;
 
 const color = (id: string) => DIAGRAM_COLORS.find((c) => c.id === id)!;
 /** The size of a diamond with no words: a point where the flow branches. */
@@ -61,7 +62,7 @@ export type Built = {
   diagram: Diagram;
 };
 
-const textStyle = (characters: string, size: number, weight: number, extra: Partial<TextStyle> = {}): TextStyle => ({
+export const textStyle = (characters: string, size: number, weight: number, extra: Partial<TextStyle> = {}): TextStyle => ({
   characters,
   fontFamily: FONT,
   fontWeight: weight,
@@ -74,7 +75,7 @@ const textStyle = (characters: string, size: number, weight: number, extra: Part
 });
 
 /** A box's words: its text, and its note smaller and quieter on the lines below. */
-function nodeLabel(n: SpecNode): TextStyle {
+export function nodeLabel(n: SpecNode): TextStyle {
   if (!n.note) return textStyle(n.text, TYPE.node.size, TYPE.node.weight);
   const characters = `${n.text}\n${n.note}`;
   const runs: TextRun[] = [{ start: n.text.length + 1, end: characters.length, fontSize: TYPE.note.size, fontWeight: TYPE.note.weight, color: MUTED_TEXT }];
@@ -365,6 +366,9 @@ const isStandIn = (id: string) => id.startsWith('\u0000');
 
 /** Builds the file for a spec (checked with readSpec first). Throws on a spec that doesn't hold together. */
 export function buildDiagram(input: unknown): Built {
+  // (a sequence isn't laid out by what leads to what: its messages go down the page in order)
+  const spec = readSpec(input);
+  if (spec.kind === 'sequence') return buildSequence(spec);
   // edges that skip layers can be ordered round (stand-ins) or not: usually round is better, but
   // not always, so where there are any both are drawn and the one that reads better is kept
   // (and likewise an edge kept straight where ends share a side: see the spread of ends)
@@ -407,13 +411,7 @@ export function buildWith(input: unknown, roundSkips: boolean, keepStraight = tr
   const made = new Map<string, SceneNode>();
   for (const n of d.nodes) {
     const label = nodeLabel(n);
-    const use = WIDTH_USE[n.shape] ?? 1;
-    const natural = Math.max(...label.characters.split('\n').map((line, i) => layoutText({ ...label, characters: line, ...(i > 0 && n.note ? { fontSize: TYPE.note.size, fontWeight: TYPE.note.weight } : {}), runs: undefined }, null).width));
-    // a diamond as wide as its question on one line takes the room of three boxes: past a
-    // point its words wrap onto a second line instead
-    const most = n.shape === 'diamond' ? 340 : NODE_MAX_WIDTH / use;
-    const width = n.text === '' ? BARE_POINT : Math.round(Math.min(most, Math.max(NODE_MIN.width, natural / use + PAD * 2)));
-    const node = makeNode(doc, n, label, width);
+    const node = makeNode(doc, n, label, boxWidth(n, label));
     nodeIds.set(n.id, node.id);
     made.set(n.id, node);
   }
@@ -2275,8 +2273,18 @@ function resized(n: SceneNode, width: number, height: number): SceneNode {
   return next.shape ? { ...next, vector: shapeVector(next.shape, width, height) } : next;
 }
 
+/** How wide a box is drawn: as wide as its words on a line, within limits. */
+export function boxWidth(n: SpecNode, label: TextStyle): number {
+  const use = WIDTH_USE[n.shape] ?? 1;
+  const natural = Math.max(...label.characters.split('\n').map((line, i) => layoutText({ ...label, characters: line, ...(i > 0 && n.note ? { fontSize: TYPE.note.size, fontWeight: TYPE.note.weight } : {}), runs: undefined }, null).width));
+  // a diamond as wide as its question on one line takes the room of three boxes: past a
+  // point its words wrap onto a second line instead
+  const most = n.shape === 'diamond' ? 340 : NODE_MAX_WIDTH / use;
+  return n.text === '' ? BARE_POINT : Math.round(Math.min(most, Math.max(NODE_MIN.width, natural / use + PAD * 2)));
+}
+
 /** One box of the spec as a layer, its height grown to fit its words. */
-function makeNode(doc: SceneDoc, n: SpecNode, label: TextStyle, width: number): SceneNode {
+export function makeNode(doc: SceneDoc, n: SpecNode, label: TextStyle, width: number): SceneNode {
   const c = ROLE_COLORS[n.role];
   const minH = n.text === '' ? BARE_POINT : n.shape === 'diamond' ? 110 : n.shape === 'cylinder' ? 80 : n.shape === 'bubble' ? 84 : NODE_MIN.height;
   const kind = n.shape === 'ellipse' ? 'ELLIPSE' : n.shape === 'box' || n.shape === 'pill' || n.shape === 'note' ? 'RECTANGLE' : 'VECTOR';
@@ -2303,7 +2311,7 @@ function makeNode(doc: SceneDoc, n: SpecNode, label: TextStyle, width: number): 
   return node;
 }
 
-function textNode(doc: SceneDoc, characters: string, size: number, weight: number, fill: string): SceneNode {
+export function textNode(doc: SceneDoc, characters: string, size: number, weight: number, fill: string): SceneNode {
   const style = textStyle(characters, size, weight, { align: 'left', autoResize: 'width' });
   const l = layoutText(style, null);
   return { ...createNode(doc, 'TEXT', null, { x: 0, y: 0, width: Math.ceil(l.width) + 2, height: Math.ceil(l.height) }), name: characters, fills: [solid(fill)], text: style };

@@ -9,6 +9,10 @@ import { z } from 'zod';
 
 export const SHAPES = ['box', 'pill', 'ellipse', 'diamond', 'cylinder', 'document', 'chevron', 'parallelogram', 'bubble', 'note'] as const;
 export const ROLES = ['default', 'primary', 'ok', 'warning', 'danger', 'muted', 'external'] as const;
+/** A sequence's blocks: what opens one, what starts another branch of the one open, and its end. */
+export const OPENS = ['loop', 'alt', 'opt', 'par', 'critical', 'break'] as const;
+export const BRANCHES = ['else', 'and', 'option'] as const;
+const BLOCKS = [...OPENS, ...BRANCHES, 'end'] as const;
 
 const text = (max: number) => z.string().trim().min(1).max(max);
 
@@ -40,6 +44,20 @@ const EdgeSpec = z.union([
       head: z.enum(['filled', 'hollow']).optional(),
     })
     .strict(),
+  // (in a sequence: a note over one participant, or across two, between messages)
+  z
+    .object({
+      note: text(300),
+      over: z.union([text(80), z.array(text(80)).min(1).max(2)]),
+    })
+    .strict(),
+  // (in a sequence: a block of messages, a loop or one of two ways, its branches, and its end)
+  z
+    .object({
+      block: z.enum(BLOCKS),
+      label: z.string().trim().max(120).optional(),
+    })
+    .strict(),
 ]);
 
 const GroupSpec = z
@@ -57,6 +75,8 @@ export const DiagramSpecSchema = z
   .object({
     title: z.string().trim().max(120).optional(),
     subtitle: z.string().trim().max(240).optional(),
+    /** A flow (boxes laid out by what leads to what), or a sequence (messages down the page in order). */
+    kind: z.enum(['flow', 'sequence']).optional(),
     /** Which way the flow runs. */
     direction: z.enum(['right', 'down']).optional(),
     nodes: z.array(NodeSpec).min(1).max(200),
@@ -72,13 +92,23 @@ export type Role = (typeof ROLES)[number];
 export type SpecNode = { id: string; text: string; note?: string; shape: Shape; role: Role; group?: string };
 export type SpecEdge = { from: string; to: string; label?: string; dashed: boolean; arrow: 'end' | 'start' | 'both' | 'none'; hollow?: boolean };
 export type SpecGroup = { id: string; title?: string; role: Role; in?: string };
+/** What a sequence says, in order: a message (by its edge), a note, a block opened, a branch, an end. */
+export type SpecStep =
+  | { message: number }
+  | { note: string; over: string[] }
+  | { open: (typeof OPENS)[number]; label?: string }
+  | { branch: (typeof BRANCHES)[number]; label?: string }
+  | { end: true };
 export type Diagram = {
   title?: string;
   subtitle?: string;
+  kind: 'flow' | 'sequence';
   direction: 'right' | 'down';
   nodes: SpecNode[];
   edges: SpecEdge[];
   groups: SpecGroup[];
+  /** A sequence's messages, notes and blocks in order (none in a flow). */
+  steps: SpecStep[];
 };
 
 /**
@@ -86,10 +116,14 @@ export type Diagram = {
  * <-- (the head on a, which still comes first).
  */
 const EDGE = /^(.+?)\s*(<->|<--|<-|-->|->|--)\s*(.+?)(?:\s*:\s*(.*))?$/;
+/** "note a: words", or "note a, b: words" across two (in a sequence). */
+const NOTE = /^note\s+([^:]+?)\s*:\s*(.+)$/i;
+/** "loop: every minute", "alt: paid", "else: declined", "end" (in a sequence). */
+const BLOCK = new RegExp(`^(${BLOCKS.join('|')})\\b\\s*(?::\\s*(.*))?$`, 'i');
 
 /** The keys each part of a spec takes, and words people (and AIs) reach for in their place. */
 const KEYS: Record<string, { keys: string[]; like: Record<string, string> }> = {
-  spec: { keys: ['title', 'subtitle', 'direction', 'nodes', 'edges', 'groups'], like: { name: 'title', layout: 'direction', rankdir: 'direction', links: 'edges', connections: 'edges', boxes: 'nodes', clusters: 'groups', subgraphs: 'groups' } },
+  spec: { keys: ['title', 'subtitle', 'kind', 'direction', 'nodes', 'edges', 'groups'], like: { type: 'kind', diagram: 'kind', messages: 'edges', participants: 'nodes', name: 'title', layout: 'direction', rankdir: 'direction', links: 'edges', connections: 'edges', boxes: 'nodes', clusters: 'groups', subgraphs: 'groups' } },
   node: { keys: ['id', 'text', 'note', 'shape', 'role', 'group'], like: { label: 'text', name: 'text', title: 'text', description: 'note', subtitle: 'note', type: 'shape', kind: 'shape', color: 'role', style: 'role', parent: 'group', cluster: 'group' } },
   edge: { keys: ['from', 'to', 'label', 'style', 'arrow', 'head'], like: { source: 'from', target: 'to', text: 'label', name: 'label', dashed: 'style', type: 'style' } },
   group: { keys: ['id', 'title', 'nodes', 'role', 'in'], like: { text: 'title', label: 'title', name: 'title', children: 'nodes', members: 'nodes', parent: 'in', color: 'role' } },
@@ -194,9 +228,53 @@ export function readSpec(input: unknown): Diagram {
     }
   }
 
+  const kind = spec.kind ?? 'flow';
   const edges: SpecEdge[] = [];
+  const steps: SpecStep[] = [];
+  const note = (text: string, over: string[]) => {
+    if (kind !== 'sequence') problems.push(`edges: a note goes in a sequence ("kind": "sequence"); in a flow, give the box a "note"`);
+    for (const id of over) if (!byId.has(id)) problems.push(`edges: no node "${id}" for a note over`);
+    steps.push({ note: text, over });
+  };
+  let open = 0;
+  const block = (word: string, label: string | undefined) => {
+    const w = word.toLowerCase() as (typeof BLOCKS)[number];
+    if (kind !== 'sequence') return problems.push(`edges: "${w}" opens a block of messages, in a sequence ("kind": "sequence")`);
+    const words = label?.trim() ? { label: label.trim() } : {};
+    if (w === 'end') {
+      if (!open) return problems.push('edges: an "end" with no block open');
+      open--;
+      steps.push({ end: true });
+    } else if ((BRANCHES as readonly string[]).includes(w)) {
+      if (!open) return problems.push(`edges: "${w}" starts another branch of a block, but none is open`);
+      steps.push({ branch: w as (typeof BRANCHES)[number], ...words });
+    } else {
+      open++;
+      steps.push({ open: w as (typeof OPENS)[number], ...words });
+    }
+  };
+  if (kind === 'sequence' && groups.length) problems.push('groups: a sequence has no groups (its participants are the nodes, left to right)');
   for (const raw of spec.edges ?? []) {
     let e: SpecEdge;
+    // (a note, where the words before the colon aren't an edge)
+    const n = typeof raw === 'string' ? NOTE.exec(raw) : null;
+    if (n && !/<->|<--|<-|-->|->|--/.test(n[1])) {
+      note(n[2].trim(), n[1].split(',').map((s) => s.trim()).filter(Boolean).slice(0, 2));
+      continue;
+    }
+    if (typeof raw === 'object' && 'note' in raw) {
+      note(raw.note, typeof raw.over === 'string' ? [raw.over] : raw.over);
+      continue;
+    }
+    if (typeof raw === 'object' && 'block' in raw) {
+      block(raw.block, raw.label);
+      continue;
+    }
+    const b = typeof raw === 'string' && !/<->|<--|<-|-->|->|--/.test(raw) ? BLOCK.exec(raw) : null;
+    if (b) {
+      block(b[1], b[2]);
+      continue;
+    }
     if (typeof raw === 'string') {
       const m = EDGE.exec(raw);
       if (!m) {
@@ -209,16 +287,21 @@ export function readSpec(input: unknown): Diagram {
       e = { from: raw.from, to: raw.to, ...(raw.label ? { label: raw.label } : {}), dashed: raw.style === 'dashed', arrow: raw.arrow ?? 'end', ...(raw.head === 'hollow' ? { hollow: true } : {}) };
     }
     for (const end of [e.from, e.to]) if (!byId.has(end)) problems.push(`edges: no node "${end}"`);
+    if (kind === 'sequence') steps.push({ message: edges.length });
     edges.push(e);
   }
+  // (blocks left open close at the end)
+  for (; open > 0; open--) steps.push({ end: true });
   if (problems.length) throw new Error(problems.join('\n'));
   return {
     ...(spec.title ? { title: spec.title } : {}),
     ...(spec.subtitle ? { subtitle: spec.subtitle } : {}),
+    kind,
     direction: spec.direction ?? 'right',
     nodes,
     edges,
     groups,
+    steps,
   };
 }
 

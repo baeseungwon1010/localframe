@@ -1,8 +1,9 @@
 import type { SceneNode } from '../../shared/schema.ts';
 import type { SceneDoc } from '../engine/doc.ts';
-import type { Rect } from '../engine/math.ts';
+import { linePoints } from '../engine/geometry.ts';
+import { type Rect, apply } from '../engine/math.ts';
 import { ROLE_COLORS } from './roles.ts';
-import { type DiagramSpec, ROLES, type Role, SHAPES, type Shape } from './spec.ts';
+import { BRANCHES, type DiagramSpec, OPENS, ROLES, type Role, SHAPES, type Shape } from './spec.ts';
 
 /**
  * A board read back as a diagram spec: the boxes with words in them, the connectors joining two
@@ -96,21 +97,137 @@ export function specFromBoard(doc: SceneDoc, ids: string[]): DiagramSpec {
     return t.text!.characters.trim();
   }
 
-  const nodes: DiagramSpec['nodes'] = boxes.map((b, k) => {
+  // the heading: the largest words left (outside the groups), and the words under them
+  const headingOf = (left: SceneNode[]) => {
+    const loose = [...left].sort((p, q) => (q.text!.fontSize ?? 0) - (p.text!.fontSize ?? 0));
+    const heading = loose[0] && (loose[0].text!.fontSize ?? 0) >= 24 ? loose[0] : undefined;
+    const sub = heading && loose.find((t) => t !== heading && Math.abs(rect(t).x - rect(heading).x) < 8 && rect(t).y > rect(heading).y && rect(t).y - (rect(heading).y + rect(heading).height) < 40);
+    return {
+      ...(heading ? { title: clip(heading.text!.characters.trim(), 120) } : {}),
+      ...(sub ? { subtitle: clip(sub.text!.characters.trim(), 240) } : {}),
+    };
+  };
+
+  // a box as a node of the spec
+  const nodeOf = (b: SceneNode, k: number, group?: string): DiagramSpec['nodes'][number] => {
     const [text, note] = splitWords(b);
     const id = nameFor(text || b.name, `n${k + 1}`);
     idOf.set(b.id, id);
     const shape = shapeOf(b);
     const role = roleOf(b, false);
-    const h = holderOf(b);
     return {
       id,
       ...(text && text !== id ? { text: clip(text, 200) } : {}),
       ...(note ? { note: clip(note, 300) } : {}),
       ...(shape !== 'box' ? { shape } : {}),
       ...(role && role !== 'default' ? { role } : {}),
-      ...(h ? { group: groupFor(h) } : {}),
+      ...(group ? { group } : {}),
     };
+  };
+
+  // a sequence: boxes with lifelines hanging from them, and down the page between the lifelines
+  // its messages, notes and the frames of its blocks, read in order from the top
+  const sequence = readSequence();
+  if (sequence) return sequence;
+  function readSequence(): DiagramSpec | null {
+    const world = (l: SceneNode) => linePoints(l).map((p) => apply(doc.world(l.id), p));
+    const lifelines = lines.filter((l) => {
+      if (l.startBind?.anchor !== 'bottom' || l.endBind || !l.strokeDash?.length) return false;
+      const [a, b] = [world(l)[0], world(l).at(-1)!];
+      return Math.abs(a.x - b.x) < 1 && b.y > a.y;
+    });
+    if (!lifelines.length) return null;
+    const lanes = lifelines.map((l) => ({ box: doc.get(l.startBind!.nodeId)!, x: world(l)[0].x, line: l })).filter((l) => l.box).sort((p, q) => p.x - q.x);
+    const lane = (x: number) => lanes.findIndex((l) => Math.abs(l.x - x) < 2);
+    const steps: { y: number; order: number; edge: Exclude<NonNullable<DiagramSpec['edges']>[number], string> }[] = [];
+    const taken = new Set<string>(lanes.map((l) => l.line.id));
+    const nodes = lanes.map((l, k) => nodeOf(l.box, k));
+    const id = (k: number) => idOf.get(lanes[k].box.id)!;
+    // the frames of blocks: outlines with nothing in them but what's drawn over them, each with a
+    // tab at its top left naming its kind (and, beside it, its words), and a dashed line across
+    // for each further branch
+    const strong = titles.filter((t) => (t.text!.fontWeight ?? 400) >= 700 && (t.text!.fontSize ?? 0) < 24);
+    const tabAt = (r: Rect, y: number, kinds: readonly string[]) => {
+      const word = strong.find((t) => kinds.includes(t.text!.characters.trim()) && Math.abs(rect(t).x - r.x) < 16 && rect(t).y >= y - 2 && rect(t).y < y + 26);
+      if (!word) return null;
+      const said = titles.find((t) => t !== word && /^\[.*\]$/s.test(t.text!.characters.trim()) && Math.abs(rect(t).y - rect(word).y) < 6 && rect(t).x > rect(word).x);
+      for (const t of [word, said]) if (t) used.add(t.id);
+      const label = said?.text!.characters.trim().slice(1, -1).trim();
+      return { kind: word.text!.characters.trim(), ...(label ? { label: clip(label, 120) } : {}) };
+    };
+    for (const f of all) {
+      if (f.type !== 'RECTANGLE' || f.sticky || words(f) || f.fills.some((p) => p.visible)) continue;
+      const r = rect(f);
+      const open = tabAt(r, r.y, OPENS);
+      if (!open) continue;
+      taken.add(f.id);
+      steps.push({ y: r.y, order: 0, edge: { block: open.kind as (typeof OPENS)[number], ...(open.label ? { label: open.label } : {}) } });
+      steps.push({ y: r.y + r.height, order: 2, edge: { block: 'end' } });
+      for (const l of lines) {
+        const p = world(l);
+        if (l.startBind || l.endBind || p.length !== 2 || Math.abs(p[0].y - p[1].y) > 1 || Math.abs(Math.min(p[0].x, p[1].x) - r.x) > 2 || p[0].y <= r.y || p[0].y >= r.y + r.height) continue;
+        const branch = tabAt(r, p[0].y, BRANCHES);
+        if (!branch) continue;
+        taken.add(l.id);
+        steps.push({ y: p[0].y, order: 0, edge: { block: branch.kind as (typeof BRANCHES)[number], ...(branch.label ? { label: branch.label } : {}) } });
+      }
+    }
+    // the notes: over the lifelines they cover (the nearest, where they cover none)
+    for (const n of all) {
+      if (!n.sticky || !words(n)) continue;
+      const r = rect(n);
+      const over = lanes.flatMap((l, k) => (l.x >= r.x && l.x <= r.x + r.width ? [k] : []));
+      const near = lanes.map((l, k) => [Math.abs(l.x - (r.x + r.width / 2)), k] as const).sort((p, q) => p[0] - q[0])[0][1];
+      const cols = over.length ? [over[0], over[over.length - 1]].filter((k, i, a) => a.indexOf(k) === i) : [near];
+      steps.push({ y: r.y, order: 1, edge: { note: clip(words(n).replace(/\s+/g, ' '), 300), over: cols.length === 1 ? id(cols[0]) : cols.map(id) } });
+    }
+    // the messages: lines between two lifelines, or out from one and back to it
+    for (const l of lines) {
+      if (taken.has(l.id) || l.startBind || l.endBind) continue;
+      const p = world(l);
+      let [a, b] = [lane(p[0].x), lane(p.at(-1)!.x)];
+      if (a < 0 || b < 0) continue;
+      let label = l.label?.characters.trim();
+      const top = Math.min(...p.map((q) => q.y));
+      if (a === b) {
+        // (its words beside its loop)
+        const right = Math.max(...p.map((q) => q.x));
+        const bottom = Math.max(...p.map((q) => q.y));
+        const said = titles.find((t) => !used.has(t.id) && rect(t).x >= right && rect(t).x - right < 24 && rect(t).y + rect(t).height / 2 > top && rect(t).y + rect(t).height / 2 < bottom);
+        if (said) used.add(said.id);
+        label ??= said?.text!.characters.trim();
+      }
+      const both = l.arrowStart && l.arrowEnd;
+      if (l.arrowStart && !l.arrowEnd) [a, b] = [b, a];
+      steps.push({
+        y: top,
+        order: 1,
+        edge: {
+          from: id(a),
+          to: id(b),
+          ...(label ? { label: clip(label.replace(/\s+/g, ' '), 80) } : {}),
+          ...(l.strokeDash?.length ? { style: 'dashed' as const } : {}),
+          ...(both ? { arrow: 'both' as const } : !l.arrowStart && !l.arrowEnd ? { arrow: 'none' as const } : {}),
+          ...(l.arrowHead === 'hollow' && (l.arrowStart || l.arrowEnd) ? { head: 'hollow' as const } : {}),
+        },
+      });
+    }
+    if (!steps.some((s) => 'from' in s.edge)) return null;
+    steps.sort((p, q) => p.y - q.y || p.order - q.order);
+    // (words that aren't a tab, a loop's or inside a box are the heading)
+    return {
+      kind: 'sequence',
+      ...headingOf(titles.filter((t) => !used.has(t.id))),
+      nodes,
+      edges: steps.map((s) => s.edge),
+    };
+  }
+
+  // (a box's group named after it, as before: its id first)
+  const nodes: DiagramSpec['nodes'] = boxes.map((b, k) => {
+    const node = nodeOf(b, k);
+    const h = holderOf(b);
+    return h && typeof node !== 'string' ? { ...node, group: groupFor(h) } : node;
   });
 
   const centre = (id: string) => {
@@ -156,17 +273,10 @@ export function specFromBoard(doc: SceneDoc, ids: string[]): DiagramSpec {
     if (b.y - a.y > 20) upright++;
   }
 
-  // the heading: the largest words outside the groups, and the words under them
+  // every frame holding a box is a group; the heading is in none of them
   for (const h of holders) if (boxes.some((b) => holderOf(b) === h)) groupFor(h);
-  const loose = titles
-    .filter((t) => !used.has(t.id) && !holders.some((h) => inside(rect(t), rect(h))))
-    .sort((p, q) => (q.text!.fontSize ?? 0) - (p.text!.fontSize ?? 0));
-  const heading = loose[0] && (loose[0].text!.fontSize ?? 0) >= 24 ? loose[0] : undefined;
-  const sub = heading && loose.find((t) => t !== heading && Math.abs(rect(t).x - rect(heading).x) < 8 && rect(t).y > rect(heading).y && rect(t).y - (rect(heading).y + rect(heading).height) < 40);
-
   return {
-    ...(heading ? { title: clip(heading.text!.characters.trim(), 120) } : {}),
-    ...(sub ? { subtitle: clip(sub.text!.characters.trim(), 240) } : {}),
+    ...headingOf(titles.filter((t) => !used.has(t.id) && !holders.some((h) => inside(rect(t), rect(h))))),
     direction: sideways > upright ? 'right' : 'down',
     nodes: nodes.length ? nodes : [],
     ...(edges.length ? { edges } : {}),

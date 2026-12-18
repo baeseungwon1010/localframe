@@ -1,0 +1,22 @@
+sequenceDiagram
+    autonumber
+    actor U as Shopper
+    participant W as Web store
+    participant P as Payments
+    participant DB@{ "type": "database" }
+    U->>W: Place order
+    activate W
+    W->>+P: Charge card
+    alt card accepted
+        P-->>-W: Payment id
+        W->>DB: Save order
+        W-->>U: Order confirmed
+    else card declined
+        P-->>W: Declined
+        W-->>U: Try another card
+    end
+    deactivate W
+    Note over U,W: The shopper can retry three times
+    loop Every hour
+        W->>W: Retry failed webhooks
+    end

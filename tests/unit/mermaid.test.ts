@@ -350,7 +350,49 @@ describe('more of what Mermaid writes', () => {
 
 describe('Mermaid charts of other kinds', () => {
   it('are recognised, and answered with what is drawn', () => {
-    expect(isMermaid('sequenceDiagram\n  A->>B: hi')).toBe(true);
-    expect(() => specFromMermaid('sequenceDiagram\n  A->>B: hi')).toThrow(/sequenceDiagram isn't drawn here/);
+    expect(isMermaid('gantt\n  title Plan')).toBe(true);
+    expect(() => specFromMermaid('gantt\n  title Plan')).toThrow(/gantt isn't drawn here/);
+  });
+});
+
+describe('Mermaid sequence diagrams', () => {
+  it('read as a sequence: participants, messages, notes and blocks', () => {
+    const spec = specFromMermaid(`sequenceDiagram
+      autonumber
+      actor U as Shopper
+      participant DB@{ "type": "database" }
+      U->>+W: Order<br/>now
+      W-->>-U: Done
+      W-)DB: Save
+      W->>W: Check
+      U<<->>W: Chat
+      Note right of W: Busy
+      Note over U,W: Both
+      rect rgb(0, 0, 0)
+      loop Every hour
+        W--xDB: Retry
+      else
+      end
+      end
+      activate W`);
+    expect(spec.kind).toBe('sequence');
+    expect(spec.nodes).toEqual([{ id: 'U', text: 'Shopper', shape: 'pill' }, { id: 'DB', shape: 'cylinder' }, 'W']);
+    expect(spec.edges).toEqual([
+      { from: 'U', to: 'W', label: '1. Order now' },
+      { from: 'W', to: 'U', label: '2. Done', style: 'dashed' },
+      { from: 'W', to: 'DB', label: '3. Save' },
+      { from: 'W', to: 'W', label: '4. Check' },
+      { from: 'U', to: 'W', label: '5. Chat', arrow: 'both' },
+      { note: 'Busy', over: 'W' },
+      { note: 'Both', over: ['U', 'W'] },
+      { block: 'loop', label: 'Every hour' },
+      { from: 'W', to: 'DB', label: '6. Retry', style: 'dashed' },
+      { block: 'else' },
+      { block: 'end' },
+    ]);
+  });
+
+  it('name the line they cannot read', () => {
+    expect(() => specFromMermaid('sequenceDiagram\n  A =>> B: hi')).toThrow(/A =>> B: hi/);
   });
 });

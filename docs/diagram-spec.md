@@ -57,7 +57,10 @@ An AI in a chat (with no tools to run) can still hand over a finished diagram:
   A class diagram (`classDiagram`) reads too: each class a box with its stereotype and members, one a
   line, as its note, each relationship a line saying what it is (`extends`, `implements`, `has`, `uses`, or
   its own label) with how many on each end, a parent marked by a hollow arrowhead, and a namespace
-  as a group. A mind map (`mindmap`)
+  as a group. A sequence diagram (`sequenceDiagram`) reads as a sequence: its participants and
+  actors, messages (`->>` a call, `-->>` a reply, `-x` and `-)` drawn as arrows), notes, and
+  blocks (`loop`, `alt`/`else`, `opt`, `par`/`and`, `critical`, `break`); `autonumber` numbers the
+  messages, and activations and `box`es are dropped. A mind map (`mindmap`)
   reads as a tree from left to right: each topic joined by a plain line to the one it's indented under.
 
 - **Back from a board.** In the editor, *Copy as diagram spec* (right-click, or the command
@@ -98,6 +101,7 @@ Without the picture and the lint, check the spec against the rules below before 
 | --- | --- | --- |
 | `title` | optional | shown large, top left |
 | `subtitle` | optional | one line under the title: what the diagram is about |
+| `kind` | `flow` (default) or `sequence` | boxes laid out by what leads to what, or messages in order (see [Sequences](#sequences)) |
 | `direction` | `right` (default) or `down` | which way the flow runs |
 | `nodes` | required, 1 to 200 | the boxes |
 | `edges` | optional | what leads to what |
@@ -164,6 +168,43 @@ as a way back, and so is one edge back where three or more go forward (a queue f
 that sends to it). Groups that take turns (a customer, a shop and a warehouse handing work back and
 forth) are drawn as swimlanes: one lane each, across the flow, when every box is in a group and
 none is inside another.
+
+### Sequences
+
+`"kind": "sequence"` draws who says what to whom, in order: the nodes are the participants, side by
+side along the top in the order listed, each with a dashed lifeline down the page, and the edges
+are the messages, one below the other in the order written. `a -> b: words` is a call, `b --> a:
+words` a reply (dashed), and `a -> a: words` something a does itself, drawn as a loop beside its
+lifeline. Two more kinds of line go among the edges:
+
+- `"note a: words"` puts a note over a's lifeline at that point; `"note a, c: words"` spans from a
+  to c. (Or `{ "note": "words", "over": ["a", "c"] }`.)
+- `"loop: every minute"` opens a block round the messages after it, up to `"end"`. A block is
+  `loop`, `alt` (one of several ways), `opt` (only if), `par` (at the same time), `critical` or
+  `break`; inside an `alt`, `"else: declined"` starts the next way (`and` in a `par`, `option` in
+  a `critical`). Blocks go inside blocks. (Or `{ "block": "loop", "label": "every minute" }`.)
+
+```json
+{
+  "kind": "sequence",
+  "title": "Sign in",
+  "nodes": ["user: User", "web: Web app", "api: Auth API"],
+  "edges": [
+    "user -> web: Email and password",
+    "web -> api: POST /login",
+    "api -> api: Check the hash",
+    "alt: Right password",
+    "api --> web: Session token",
+    "else: Wrong password",
+    "api --> web: 401",
+    "note api: Locks after 5 tries",
+    "end"
+  ]
+}
+```
+
+A sequence has no groups, and `direction` doesn't apply. Keep the labels short: they sit on the
+arrows, and a long one pushes the lifelines apart.
 
 ## What makes a good diagram
 

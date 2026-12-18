@@ -314,9 +314,13 @@ Groups that hand work back and forth become swimlanes:
 
 ![A returns process in three lanes, customer, shop and warehouse, with the work passing between them](docs/images/diagram-lanes.png)
 
+And a sequence (`"kind": "sequence"`): who says what to whom, in order, with notes and blocks:
+
+<img src="docs/images/diagram-sequence.png" alt="A sign-in sequence between a user, a web app, an auth API and a users database, with a note and a check the API does itself" width="560">
+
 The web app draws specs too: a `#/diagram/<spec>` link opens one (the spec stays in the link and
 never reaches a server), and a spec pasted on the file list or imported as a `.json` opens as a
-board. So does a Mermaid chart (a flowchart; a state, ER or class diagram; a mind map), pasted or imported as a `.mmd`: an existing chart, redrawn.
+board. So does a Mermaid chart (a flowchart; a sequence, state, ER or class diagram; a mind map), pasted or imported as a `.mmd`: an existing chart, redrawn.
 And back: *Copy as diagram spec* in the editor turns a board (edits and all) into a spec to hand
 to an AI, so it can change a diagram rather than start over.
 

@@ -813,8 +813,8 @@ test('a Mermaid chart pasted on the file list opens as a board', async ({ page }
       document.dispatchEvent(e);
     }, text);
   // a kind that isn't drawn: said so, and nothing opens
-  await paste('sequenceDiagram\n  A->>B: hi');
-  await expect(page.getByText(/sequenceDiagram isn't drawn here/)).toBeVisible();
+  await paste('gantt\n  title Plan');
+  await expect(page.getByText(/gantt isn't drawn here/)).toBeVisible();
   // an ER diagram opens as a board
   await paste('erDiagram\n  CUSTOMER ||--o{ ORDER : places\n  ORDER {\n    int id PK\n  }');
   await expect(page).toHaveURL(/#\/file\//);

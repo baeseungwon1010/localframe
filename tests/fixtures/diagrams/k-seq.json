@@ -1,0 +1,19 @@
+{
+  "kind": "sequence",
+  "title": "Sign in",
+  "nodes": ["user: User", "web: Web app", "api: Auth API", "db: Users DB"],
+  "edges": [
+    "user -> web: Enter email and password",
+    "web -> api: POST /login",
+    "api -> db: Find user by email",
+    "db --> api: User row",
+    "api -> api: Check password hash",
+    "alt: Password matches",
+    "api --> web: 200 OK, session token",
+    "web --> user: Show the dashboard",
+    "else: Wrong password",
+    "api --> web: 401",
+    "note api: Locks the account after 5 failed tries",
+    "end"
+  ]
+}
