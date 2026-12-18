@@ -153,11 +153,10 @@ export function lintDiagram(b: Built): { issues: Issue[]; size: { width: number;
     }
   }
   let crossings = 0;
-  const endsOf = b.ids.edges.map((id) => [box(id).startBind?.nodeId, box(id).endBind?.nodeId]);
   for (let i = 0; i < paths.length; i++) {
     for (let j = i + 1; j < paths.length; j++) {
-      // edges from or to the same box share a trunk where they fan out: not a crossing
-      if (endsOf[i].some((id) => id && endsOf[j].includes(id))) continue;
+      // (edges from or to the same box share a trunk where they fan out: that runs along, it doesn't
+      // cross, so only real crossings count, and edges sharing a box can still cross on the way)
       crossings += crossCount(paths[i], paths[j]);
     }
   }
@@ -194,7 +193,10 @@ const shrink = (r: Rect, by: number): Rect => ({ x: r.x + by, y: r.y + by, width
 
 function worldPath(line: SceneNode, doc: Built['doc']): Point[] {
   const m = doc.world(line.id);
-  return linePoints(line).map((p) => apply(m, p));
+  // to the half pixel: a turned line's points come back a hair off, and a shared trunk would
+  // otherwise read as two edges crossing
+  const snap = (v: number) => Math.round(v * 2) / 2;
+  return linePoints(line).map((p) => apply(m, p)).map((p) => ({ x: snap(p.x), y: snap(p.y) }));
 }
 
 function pathHits(path: Point[], r: Rect): boolean {
