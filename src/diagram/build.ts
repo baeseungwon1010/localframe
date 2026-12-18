@@ -9,6 +9,7 @@ import { heightForLabel, labelNode } from '../engine/labels.ts';
 import { type Point, type Rect, apply, invert } from '../engine/math.ts';
 import { createNode, solid } from '../engine/nodes.ts';
 import { layoutText } from '../engine/text.ts';
+import { lintDiagram } from './lint.ts';
 import { shapeVector } from '../engine/vector.ts';
 import { type Diagram, type SpecNode, readSpec } from './spec.ts';
 
@@ -141,14 +142,33 @@ function layers(d: Diagram): { layer: Map<string, number>; back: Set<number> } {
 }
 
 /** The order of boxes in each layer: fewer crossings (barycentres), and a group's boxes kept together. */
-function orderLayers(d: Diagram, layer: Map<string, number>): string[][] {
+function orderLayers(d: Diagram, layer: Map<string, number>, standIns: boolean): string[][] {
   const count = Math.max(...layer.values()) + 1;
   const rows: string[][] = Array.from({ length: count }, () => []);
   for (const n of d.nodes) rows[layer.get(n.id)!].push(n.id);
   const groupOf = new Map(d.nodes.map((n) => [n.id, n.group]));
   const input = new Map(d.nodes.map((n, i) => [n.id, i]));
+  // an edge that skips layers passes through those between: a stand-in in each keeps a place for
+  // it, so the boxes there are ordered round it and not across it (taken out again at the end)
+  const layer2 = new Map(layer);
+  const links: [string, string][] = [];
+  d.edges.forEach((e, i) => {
+    const [a, b] = layer.get(e.from)! <= layer.get(e.to)! ? [e.from, e.to] : [e.to, e.from];
+    const [la, lb] = [layer.get(a)!, layer.get(b)!];
+    let prev = a;
+    for (let l = la + 1; standIns && l < lb; l++) {
+      const v = `\u0000${i}:${l}`;
+      layer2.set(v, l);
+      rows[l].push(v);
+      input.set(v, input.get(a)!);
+      groupOf.set(v, undefined);
+      links.push([prev, v]);
+      prev = v;
+    }
+    links.push([prev, b]);
+  });
   const neighbours = (id: string, dir: -1 | 1) =>
-    d.edges.flatMap((e) => (e.from === id ? [e.to] : e.to === id ? [e.from] : [])).filter((o) => layer.get(o) === layer.get(id)! + dir);
+    links.flatMap(([a, b]) => (a === id ? [b] : b === id ? [a] : [])).filter((o) => layer2.get(o) === layer2.get(id)! + dir);
   const place = (row: string[], pos: Map<string, number>, dir: -1 | 1) => {
     const bary = (id: string) => {
       const ns = neighbours(id, dir).filter((o) => pos.has(o));
@@ -175,13 +195,24 @@ function orderLayers(d: Diagram, layer: Map<string, number>): string[][] {
       place(rows[r], pos, down ? -1 : 1);
     }
   }
-  return rows;
+  return rows.map((row) => row.filter((id) => !id.startsWith('\u0000')));
 }
 
 // ------------------------------------------------------------------ build
 
 /** Builds the file for a spec (checked with readSpec first). Throws on a spec that doesn't hold together. */
 export function buildDiagram(input: unknown): Built {
+  // edges that skip layers can be ordered round (stand-ins) or not: usually round is better, but
+  // not always, so where there are any both are drawn and the one that reads better is kept
+  const first = buildWith(input, true);
+  if (!first.skips) return first.built;
+  const other = buildWith(input, false).built;
+  const score = (b: Built) =>
+    lintDiagram(b).issues.reduce((sum, i) => sum + (i.code === 'crossings' ? Number(i.message.split(' ')[0]) : i.level === 'warn' ? 100 : 0), 0);
+  return score(other) < score(first.built) ? other : first.built;
+}
+
+function buildWith(input: unknown, roundSkips: boolean): { built: Built; skips: boolean } {
   const d = readSpec(input);
   const doc = new SceneDoc();
   const across = d.direction === 'right';
@@ -203,7 +234,8 @@ export function buildDiagram(input: unknown): Built {
   }
 
   const { layer, back } = layers(d);
-  const rows = orderLayers(d, layer);
+  const rows = orderLayers(d, layer, roundSkips);
+  const skips = d.edges.some((e) => Math.abs(layer.get(e.from)! - layer.get(e.to)!) > 1);
   const groupOf = new Map(d.nodes.map((n) => [n.id, n.group]));
 
   // going down, boxes share one width (ellipses and diamonds keep their own), so the column of
@@ -872,7 +904,7 @@ export function buildDiagram(input: unknown): Built {
     pages: [{ id: 'page-1', name: 'Page 1', background: BACKGROUND }],
     nodes,
   };
-  return { file, doc, ids: { nodes: nodeIds, edges: edgeIds, groups: groupIds }, diagram: d };
+  return { built: { file, doc, ids: { nodes: nodeIds, edges: edgeIds, groups: groupIds }, diagram: d }, skips };
 }
 
 function resized(n: SceneNode, width: number, height: number): SceneNode {

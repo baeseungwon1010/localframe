@@ -1,0 +1,131 @@
+{
+ "title": "Event-driven orders",
+ "subtitle": "Services talk through a message bus, not to each other",
+ "direction": "right",
+ "groups": [
+  {
+   "id": "edge",
+   "title": "Edge",
+   "nodes": [
+    "app",
+    "gw",
+    "cache"
+   ]
+  },
+  {
+   "id": "svc",
+   "title": "Order services",
+   "nodes": [
+    "order",
+    "bus",
+    "inv",
+    "ship",
+    "auth",
+    "cap"
+   ]
+  },
+  {
+   "id": "dlq",
+   "title": "Failure handling",
+   "nodes": [
+    "retry",
+    "dead"
+   ],
+   "role": "danger"
+  }
+ ],
+ "nodes": [
+  {
+   "id": "app",
+   "text": "Mobile app",
+   "shape": "pill"
+  },
+  {
+   "id": "gw",
+   "text": "API gateway"
+  },
+  {
+   "id": "cache",
+   "text": "Idempotency cache",
+   "shape": "cylinder",
+   "note": "Drops repeated order requests"
+  },
+  {
+   "id": "order",
+   "text": "Order service",
+   "role": "primary"
+  },
+  {
+   "id": "odb",
+   "text": "Orders DB",
+   "shape": "cylinder"
+  },
+  {
+   "id": "bus",
+   "text": "Event bus",
+   "note": "order.created, paid, shipped"
+  },
+  {
+   "id": "inv",
+   "text": "Inventory"
+  },
+  {
+   "id": "auth",
+   "text": "Authorize card"
+  },
+  {
+   "id": "cap",
+   "text": "Capture payment"
+  },
+  {
+   "id": "psp",
+   "text": "Card processor",
+   "role": "external"
+  },
+  {
+   "id": "ship",
+   "text": "Shipping"
+  },
+  {
+   "id": "ok",
+   "text": "Handled?",
+   "shape": "diamond"
+  },
+  {
+   "id": "retry",
+   "text": "Retry queue",
+   "note": "3 tries, backoff"
+  },
+  {
+   "id": "dead",
+   "text": "Dead letters",
+   "shape": "cylinder",
+   "role": "danger"
+  },
+  {
+   "id": "notify",
+   "text": "Notify customer",
+   "role": "ok"
+  }
+ ],
+ "edges": [
+  "app <-> gw: order / receipt",
+  "gw -> cache",
+  "cache -> order: new request",
+  "order <-> odb: write / id",
+  "order -> bus: order.created",
+  "bus -> inv",
+  "bus -> auth",
+  "bus -> ship",
+  "auth <-> psp: hold / ok",
+  "auth -> cap",
+  "cap -> psp: capture",
+  "inv -> ok",
+  "cap -> ok",
+  "ship -> ok",
+  "ok -> notify: yes",
+  "ok -> retry: no",
+  "retry --> bus: redeliver",
+  "retry -> dead: gave up"
+ ]
+}
