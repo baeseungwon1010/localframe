@@ -535,6 +535,11 @@ function cleanText(s: string): string {
     .replace(/#quot;/g, '"')
     .replace(/#(\d+);/g, (_, n: string) => String.fromCodePoint(Number(n)))
     .replace(/^["'`]+|["'`]+$/g, '')
+    // (a markdown string's emphasis, and Font Awesome icons, which have no place in plain words)
+    .replace(/\*\*(.+?)\*\*|__(.+?)__/g, (_, a?: string, b?: string) => a ?? b ?? '')
+    .replace(/(^|\s)[*_]([^*_\s][^*_]*?)[*_](?=\s|$)/g, '$1$2')
+    .replace(/\bfa[bklrs]?:fa-[\w-]+\s*/g, '')
+    .replace(/\\n/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }

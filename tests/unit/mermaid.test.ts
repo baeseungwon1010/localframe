@@ -204,4 +204,9 @@ describe('Mermaid flowcharts', () => {
     // (a class by its name, else its fill; a style by its fill; none for a plain one)
     expect(roles).toEqual({ U: 'external', A: undefined, E: 'danger', D: 'primary', L: 'muted' });
   });
+
+  it('read words without markdown emphasis or icons', () => {
+    const spec = specFromMermaid('flowchart LR\n  A["`**Bold** and _soft_ words`"] --> B["fa:fa-user Customer"]');
+    expect(spec.nodes).toEqual([{ id: 'A', text: 'Bold and soft words' }, { id: 'B', text: 'Customer' }]);
+  });
 });
