@@ -173,6 +173,10 @@ test('pages, images, components, connectors and PDF export', async ({ page }) =>
   await page.keyboard.press('Shift+L');
   await drag([350, 330], [650, 330]);
   await expect(page.getByRole('region', { name: 'Connector', exact: true })).toContainText('Start on “Rectangle 1”');
+  // its arrowhead drawn hollow
+  const hollow = page.getByRole('button', { name: 'Hollow arrowheads' });
+  await hollow.click();
+  await expect(hollow).toHaveAttribute('aria-pressed', 'true');
 
   // an image through the file picker
   const png = Buffer.from(
