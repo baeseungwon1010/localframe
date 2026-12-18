@@ -673,3 +673,15 @@ describe('edges after the clean-up passes', () => {
     expect(lintDiagram(load('fuzz-through2.json')).issues.map((i) => i.code)).not.toContain('edge-through-box');
   });
 });
+
+describe('two edges crossing between two columns', () => {
+  it('lie side by side where one leaves a column the other reaches', () => {
+    const b = buildDiagram({
+      direction: 'down',
+      nodes: ['a', 'b', 'c', 'd'],
+      groups: [{ id: 'l', title: 'Left', nodes: ['a', 'c'] }, { id: 'r', title: 'Right', nodes: ['b', 'd'] }],
+      edges: ['a -> d', 'b -> c'],
+    });
+    expect(lintDiagram(b).issues.map((i) => i.code)).not.toContain('shared-run');
+  });
+});

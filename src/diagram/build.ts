@@ -1455,6 +1455,59 @@ export function buildWith(input: unknown, roundSkips: boolean, keepStraight = tr
       if (!changed) break;
     }
   }
+  // two edges that cross between two columns, each leaving one and reaching the other, overlap in
+  // one column whichever turns first: there, the end that arrives moves along its box's side,
+  // toward where it comes from, so the two stretches lie side by side
+  {
+    const GAP = 16;
+    const boxes = [...nodeIds.values()].map((id) => doc.worldBounds(id));
+    const pointsOf = (i: number) => linePoints(doc.get(edgeIds[i])!).map((p) => apply(doc.world(edgeIds[i]), p));
+    const endRun = (i: number, last: boolean) => {
+      const pts = pointsOf(i);
+      if (pts.length < 3) return null;
+      const [p, q] = last ? [pts[pts.length - 1], pts[pts.length - 2]] : [pts[0], pts[1]];
+      const upright = Math.abs(p.x - q.x) < 0.5;
+      if (!upright && Math.abs(p.y - q.y) > 0.5) return null;
+      return { pts, upright, at: upright ? p.x : p.y, lo: upright ? Math.min(p.y, q.y) : Math.min(p.x, q.x), hi: upright ? Math.max(p.y, q.y) : Math.max(p.x, q.x) };
+    };
+    d.edges.forEach((e, i) => {
+      const r = endRun(i, true);
+      if (!r) return;
+      const o = d.edges.map((_, j) => j).find((j) => {
+        if (j === i || d.edges[j].from === e.from || d.edges[j].to === e.to) return false;
+        const x = endRun(j, false);
+        return !!x && x.upright === r.upright && Math.abs(x.at - r.at) < 8 && Math.min(r.hi, x.hi) - Math.max(r.lo, x.lo) >= 12;
+      });
+      if (o === undefined) return;
+      const id = edgeIds[i];
+      const line = doc.get(id)!;
+      const box = doc.worldBounds(nodeIds.get(e.to)!);
+      const pts = r.pts;
+      const n = pts.length;
+      const X = r.upright ? 'x' : 'y';
+      const dir = Math.sign(pts[n - 3][X] - pts[n - 2][X]) || 1;
+      const to = r.at + dir * GAP;
+      const [sLo, sHi] = r.upright ? [box.x, box.x + box.width] : [box.y, box.y + box.height];
+      const at = (to - sLo) / (sHi - sLo);
+      if (at < 0.15 || at > 0.85 || !line.endBind) return;
+      const moved = pts.map((w) => ({ ...w }));
+      moved[n - 1][X] = to;
+      moved[n - 2][X] = to;
+      // (nothing cut on the way, and the stretch before it still runs the same way)
+      const cut = moved.slice(1).some((q, k) => {
+        const p = moved[k];
+        const seg = { x: Math.min(p.x, q.x) - 1, y: Math.min(p.y, q.y) - 1, width: Math.abs(p.x - q.x) + 2, height: Math.abs(p.y - q.y) + 2 };
+        return boxes.some((b) => b !== box && area(seg, { x: b.x + 3, y: b.y + 3, width: b.width - 6, height: b.height - 6 }) > 0);
+      });
+      if (cut || Math.sign(moved[n - 2][X] - moved[n - 3][X]) !== Math.sign(pts[n - 2][X] - pts[n - 3][X])) return;
+      const pw = doc.parentWorld(line);
+      const toParent = invert(pw);
+      const next = lineFromEnds({ ...line, endBind: { ...line.endBind, at: Math.round(at * 1000) / 1000 } }, apply(toParent, moved[0]), apply(toParent, moved[n - 1]));
+      doc.set({ ...next, route: [] });
+      const inv = invert(doc.world(id));
+      doc.set({ ...next, route: moved.slice(1, -1).map((w) => { const l = apply(inv, w); return { x: Math.round(l.x * 100) / 100, y: Math.round(l.y * 100) / 100 }; }) });
+    });
+  }
   // a run along the flow that still cuts through a box (an edge passing a step it skips, where the
   // router found no way past) steps aside of it: the run moves beside the box, or, at an end, a
   // short jog takes it there and back. Only where the new way cuts through no box at all.
