@@ -149,7 +149,11 @@ export function elbowRoute(a: Point, da: Point, padA: number, b: Point, db: Poin
   }
   for (let i = out.length - 2; i >= 1; i--) {
     const [p, q, r] = [out[i - 1], out[i], out[i + 1]];
-    if (Math.abs((q.x - p.x) * (r.y - q.y) - (q.y - p.y) * (r.x - q.x)) < 0.01) out.splice(i, 1);
+    // (a point where the path turns right round stays: without it the stub that leaves the shape
+    // is lost, and the path runs back across the shape unseen)
+    const straight = Math.abs((q.x - p.x) * (r.y - q.y) - (q.y - p.y) * (r.x - q.x)) < 0.01;
+    const onward = (q.x - p.x) * (r.x - q.x) + (q.y - p.y) * (r.y - q.y) >= 0;
+    if (straight && onward) out.splice(i, 1);
   }
   return out.slice(1, -1);
 }

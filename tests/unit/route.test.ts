@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { settleLine } from '../../src/engine/connectors.ts';
+import { elbowRoute, settleLine } from '../../src/engine/connectors.ts';
 import { SceneDoc } from '../../src/engine/doc.ts';
 import { linePoints } from '../../src/engine/geometry.ts';
 import { apply } from '../../src/engine/math.ts';
@@ -48,5 +48,13 @@ describe('connectors around shapes', () => {
     expect(pathBlocked([{ x: 100, y: 30 }, ...around, { x: 400, y: 30 }], [wall])).toBe(false);
     const box = { x: 350, y: -100, width: 200, height: 300 };
     expect(routeAround([box], { x: 100, y: 30 }, { x: 1, y: 0 }, 20, { x: 400, y: 30 }, { x: -1, y: 0 }, 20)).toBeNull();
+  });
+});
+
+describe('an elbow that has to turn back', () => {
+  it('keeps the stub out of its shape before it turns', () => {
+    // leaving to the right, for a point down and to the left
+    const pts = elbowRoute({ x: 100, y: 0 }, { x: 1, y: 0 }, 20, { x: 60, y: 200 }, { x: 0, y: -1 }, 20);
+    expect(pts[0]).toEqual({ x: 120, y: 0 });
   });
 });
