@@ -5,7 +5,7 @@ import { CONNECTOR_COLOR, DIAGRAM_COLORS, DIAGRAM_TEXT } from '../engine/diagram
 import { SceneDoc } from '../engine/doc.ts';
 import { lineFromEnds, linePoints } from '../engine/geometry.ts';
 import { heightForLabel, labelNode } from '../engine/labels.ts';
-import { type Point, type Rect, apply } from '../engine/math.ts';
+import { type Point, type Rect, apply, invert } from '../engine/math.ts';
 import { createNode, solid } from '../engine/nodes.ts';
 import { layoutText } from '../engine/text.ts';
 import { shapeVector } from '../engine/vector.ts';
@@ -526,6 +526,61 @@ export function buildDiagram(input: unknown): Built {
   });
   for (const r of standIns) doc.remove(r.id);
   for (const n of behind) doc.set(n);
+
+  // a run that lies along a frame's side disappears into its dashes: it's moved off, where that
+  // hides nothing (the run's neighbours keep their direction, so the route stays square)
+  {
+    const frames = behind.filter((n) => n.type !== 'TEXT');
+    const boxes = [...nodeIds.values()].map((id) => doc.worldBounds(id));
+    const NEAR = 10;
+    const OFF = 16;
+    for (const id of edgeIds) {
+      const line = doc.get(id)!;
+      if (!line.route?.length) continue;
+      const m = doc.world(id);
+      const pts = linePoints(line).map((p) => apply(m, p));
+      let moved = false;
+      for (let k = 1; k + 2 < pts.length; k++) {
+        const [p, q] = [pts[k], pts[k + 1]];
+        const upright = Math.abs(p.x - q.x) < 0.5;
+        if (!upright && Math.abs(p.y - q.y) > 0.5) continue;
+        const at = upright ? p.x : p.y;
+        const [lo, hi] = upright ? [Math.min(p.y, q.y), Math.max(p.y, q.y)] : [Math.min(p.x, q.x), Math.max(p.x, q.x)];
+        for (const f of frames) {
+          const [fLo, fHi] = upright ? [f.y, f.y + f.height] : [f.x, f.x + f.width];
+          if (Math.min(hi, fHi) - Math.max(lo, fLo) < 24) continue;
+          const sides = upright ? [f.x, f.x + f.width] : [f.y, f.y + f.height];
+          const side = sides.find((v) => Math.abs(at - v) < NEAR);
+          if (side === undefined) continue;
+          // off the side, on the side the run is already on (outward when on it)
+          const out = side === sides[0] ? -1 : 1;
+          const dir = Math.abs(at - side) < 0.5 ? out : Math.sign(at - side);
+          const alongSide = (v: number) =>
+            frames.some((o) => {
+              const [oLo, oHi] = upright ? [o.y, o.y + o.height] : [o.x, o.x + o.width];
+              const oSides = upright ? [o.x, o.x + o.width] : [o.y, o.y + o.height];
+              return Math.min(hi, oHi) - Math.max(lo, oLo) >= 24 && oSides.some((w) => Math.abs(v - w) < NEAR);
+            });
+          const hits = (v: number) => {
+            const run: Rect = upright ? { x: v - 1, y: lo, width: 2, height: hi - lo } : { x: lo, y: v - 1, width: hi - lo, height: 2 };
+            return boxes.some((b) => area(run, { x: b.x - 4, y: b.y - 4, width: b.width + 8, height: b.height + 8 }) > 0);
+          };
+          const next = [1, 1.5, 2, 2.5].map((f) => side + dir * OFF * f).find((v) => !alongSide(v) && !hits(v));
+          if (next === undefined) continue;
+          for (const r of [p, q]) {
+            if (upright) r.x = next;
+            else r.y = next;
+          }
+          moved = true;
+          break;
+        }
+      }
+      if (moved) {
+        const inv = invert(m);
+        doc.set({ ...line, route: pts.slice(1, -1).map((w) => { const l = apply(inv, w); return { x: Math.round(l.x * 100) / 100, y: Math.round(l.y * 100) / 100 }; }) });
+      }
+    }
+  }
 
   // words on edges go where they hide nothing and nothing hides them. Where several edges leave (or
   // reach) one box they share a trunk, so their words first try their own last (or first) stretch;

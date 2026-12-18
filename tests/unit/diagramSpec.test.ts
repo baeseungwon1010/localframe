@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { ExportedFileSchema, validateTree } from '../../shared/schema.ts';
 import { buildDiagram } from '../../src/diagram/build.ts';
 import { settleLine } from '../../src/engine/connectors.ts';
+import { linePoints } from '../../src/engine/geometry.ts';
+import { apply } from '../../src/engine/math.ts';
 import { lintDiagram } from '../../src/diagram/lint.ts';
 import { readSpec } from '../../src/diagram/spec.ts';
 
@@ -262,5 +264,27 @@ describe('edges across one gap', () => {
     const b = buildDiagram(spec);
     const [side, pod1] = ['side', 'pod1'].map((id) => b.doc.get(b.ids.nodes.get(id)!)!);
     expect(side.y).toBe(pod1.y);
+  });
+});
+
+describe('runs along a frame', () => {
+  const spec = {"title": "수강신청 흐름", "subtitle": "학생이 과목을 담고 확정하기까지", "direction": "down", "groups": [{"id": "pre", "title": "사전 준비", "nodes": ["login", "basket"]}, {"id": "reg", "title": "수강신청 기간", "nodes": ["queue", "pick", "seat", "credit", "confirm", "wait"]}, {"id": "after", "title": "정정 기간", "nodes": ["drop"]}], "nodes": [{"id": "student", "text": "학생", "shape": "ellipse"}, "login: 포털 로그인", {"id": "basket", "text": "장바구니 담기", "note": "최대 24학점"}, {"id": "queue", "text": "접속 대기열", "role": "warning"}, "pick: 과목 선택", {"id": "seat", "text": "여석 있음?", "shape": "diamond"}, {"id": "credit", "text": "학점 초과?", "shape": "diamond"}, {"id": "confirm", "text": "신청 확정", "role": "ok"}, {"id": "sis", "text": "학사 DB", "shape": "cylinder"}, {"id": "wait", "text": "대기 신청", "role": "muted"}, {"id": "drop", "text": "과목 취소/변경"}], "edges": ["student -> login", "login -> basket", "basket -> queue: 신청 시작", "queue -> pick", "pick -> seat", "seat -> credit: 예", "seat -> wait: 아니오", "credit -> confirm: 아니오", "credit --> pick: 예, 다른 과목", "confirm <-> sis: 저장 / 결과", "confirm -> drop", "drop --> pick: 다시 선택"]};
+  it('are moved off its dashed side, so the edge stays visible', () => {
+    const b = buildDiagram(spec);
+    const frames = [...b.ids.groups.values()].map((id) => b.doc.get(id)!);
+    for (const id of b.ids.edges) {
+      const line = b.doc.get(id)!;
+      const m = b.doc.world(id);
+      const pts = linePoints(line).map((p) => apply(m, p));
+      for (let k = 0; k + 1 < pts.length; k++) {
+        const [p, q] = [pts[k], pts[k + 1]];
+        if (Math.abs(p.x - q.x) > 0.5 || Math.abs(p.y - q.y) < 24) continue;
+        for (const f of frames) {
+          const overlap = Math.min(Math.max(p.y, q.y), f.y + f.height) - Math.max(Math.min(p.y, q.y), f.y);
+          if (overlap < 24) continue;
+          for (const side of [f.x, f.x + f.width]) expect(Math.abs(p.x - side), line.name).toBeGreaterThanOrEqual(10);
+        }
+      }
+    }
   });
 });
