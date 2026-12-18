@@ -708,3 +708,14 @@ describe('many steps leading to one', () => {
     expect(lintDiagram(b).issues.filter((f) => f.code === 'crossings').length).toBeLessThanOrEqual(1);
   });
 });
+
+describe("a decision's answer to a box just off its middle", () => {
+  it('leaves from the far point, not out past the box from a side point and back', () => {
+    const text = readFileSync(join(__dirname, '../fixtures/diagrams/j-release.mmd'), 'utf8');
+    const b = buildDiagram(specFromMermaid(text));
+    const yes = [...b.doc.all()].find((n) => n.type === 'LINE' && n.name === 'Approved? → Production')!;
+    const xs = linePoints(yes).map((p) => apply(b.doc.world(yes.id), p).x);
+    // (always onward: no stretch going back)
+    expect(xs.every((x, k) => k === 0 || x >= xs[k - 1] - 0.5)).toBe(true);
+  });
+});

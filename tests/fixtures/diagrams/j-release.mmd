@@ -1,0 +1,21 @@
+flowchart LR
+    dev[Developer] -->|push| repo[(Git repo)]
+    repo --> ci
+    subgraph ci [CI pipeline]
+        direction TB
+        lint[Lint] --> test[Unit tests]
+        test --> build[Build image]
+        build --> scan{Vulnerabilities?}
+    end
+    scan -->|none| reg[(Registry)]
+    scan -->|found| fail[Notify team]
+    fail -.-> dev
+    reg --> cd
+    subgraph cd [Deploy]
+        stg[Staging] --> e2e[E2E tests]
+        e2e --> approve{Approved?}
+        approve -->|yes| prod[Production]
+        approve -->|no| fail
+    end
+    prod --> mon[Monitoring]
+    mon -.->|alert| dev
