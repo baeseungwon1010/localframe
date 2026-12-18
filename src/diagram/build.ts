@@ -473,6 +473,26 @@ export function buildDiagram(input: unknown): Built {
       list.sort((p, q) => centre(p.other) - centre(q.other));
       list.forEach((x, k) => spread.set(x.key, Math.round(((k + 1) / (list.length + 1)) * 1000) / 1000));
     }
+    // an edge arriving just where another leaves the box across the gap would run down the same
+    // line as it: the arrival moves along its side, toward the middle
+    const across1 = (id: string, at: number) => {
+      const n = doc.get(nodeIds.get(id)!)!;
+      return across ? n.y + n.height * at : n.x + n.width * at;
+    };
+    const sizeOf = (id: string) => {
+      const n = doc.get(nodeIds.get(id)!)!;
+      return across ? n.height : n.width;
+    };
+    const leaving = d.edges.flatMap((e, i) => (sides[i][0] === (across ? 'right' : 'bottom') ? [{ i, layer: layer.get(e.from)!, at: across1(e.from, spread.get(`${i}:a`) ?? 0.5) }] : []));
+    d.edges.forEach((e, i) => {
+      if (sides[i][1] !== (across ? 'left' : 'top')) return;
+      const at = spread.get(`${i}:b`) ?? 0.5;
+      const here = across1(e.to, at);
+      const clash = leaving.some((l) => l.i !== i && l.layer === layer.get(e.to)! - 1 && Math.abs(l.at - here) < 4);
+      if (!clash || Math.abs(at - 0.5) < 1e-6) return;
+      const step = 16 / sizeOf(e.to);
+      spread.set(`${i}:b`, Math.round((at < 0.5 ? Math.min(0.5, at + step) : Math.max(0.5, at - step)) * 1000) / 1000);
+    });
   }
   // edges that jog across the same gap between two steps each get a lane of their own, or their
   // runs lie on one line and read as one edge (edges fanning out of one start share theirs: a trunk)
