@@ -1,0 +1,22 @@
+flowchart TD
+    start([Customer writes in]) --> bot{Bot can answer?}
+    bot -->|yes| botans[Bot replies with article]
+    botans --> helped{Helped?}
+    helped -->|yes| close([Closed])
+    helped -->|no| queue[Queue for agent]
+    bot -->|no| queue
+    queue --> triage[Agent triages]
+    triage --> kind{Kind of issue}
+    kind -->|billing| bill[Billing team]
+    kind -->|bug| repro[Reproduce]
+    kind -->|how-to| answer[Agent answers]
+    repro --> found{Reproduced?}
+    found -->|yes| ticket[Engineering ticket]
+    found -->|no| askmore[Ask for details]
+    askmore -.-> triage
+    ticket --> fixed[Fix shipped]
+    fixed --> answer
+    bill --> answer
+    answer --> survey[Satisfaction survey]
+    survey --> close
+    survey -.->|unhappy| queue
