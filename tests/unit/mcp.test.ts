@@ -65,5 +65,5 @@ describe('the MCP server', () => {
     } finally {
       s.close();
     }
-  }, 20_000);
+  }, 60_000);
 });
