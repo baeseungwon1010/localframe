@@ -310,6 +310,10 @@ Groups, databases and two-way edges, going down the page:
 
 <img src="docs/images/diagram-k8s.png" alt="A Kubernetes request path: browser, edge, cluster with pods and a sidecar, data stores" width="480">
 
+Groups that hand work back and forth become swimlanes:
+
+![A returns process in three lanes, customer, shop and warehouse, with the work passing between them](docs/images/diagram-lanes.png)
+
 The web app draws specs too: a `#/diagram/<spec>` link opens one (the spec stays in the link and
 never reaches a server), and a spec pasted on the file list or imported as a `.json` opens as a
 board. So does a Mermaid flowchart, pasted or imported as a `.mmd`: an existing chart, redrawn.
