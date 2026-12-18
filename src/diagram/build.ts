@@ -1591,7 +1591,8 @@ export function buildWith(input: unknown, roundSkips: boolean, keepStraight = tr
     };
     const CLOSE = 8;
     const GAP = 16;
-    const near = (r: Run, o: Run) => r.upright === o.upright && Math.abs(r.at - o.at) < CLOSE && Math.min(r.hi, o.hi) - Math.max(r.lo, o.lo) >= 16;
+    // (a little under what the lint calls one line, so a run it would call one is set apart)
+    const near = (r: Run, o: Run) => r.upright === o.upright && Math.abs(r.at - o.at) < CLOSE && Math.min(r.hi, o.hi) - Math.max(r.lo, o.lo) >= 12;
     // (one pair a pass, as many passes as there are edges: a crowded diagram has many. A run
     // moves twice at most, so two can't push each other back and forth)
     const moves = new Map<number, number>();

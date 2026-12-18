@@ -919,3 +919,10 @@ describe('"a <- b" in a spec', () => {
     ]);
   });
 });
+
+describe('two runs on one line for a short stretch', () => {
+  it('are set apart from as short a stretch as the lint calls one line', () => {
+    const b = buildDiagram(JSON.parse(readFileSync(join(__dirname, '../fixtures/fuzz-short-overlap.json'), 'utf8')));
+    expect(lintDiagram(b).issues.filter((i) => i.code === 'shared-run')).toEqual([]);
+  });
+});
