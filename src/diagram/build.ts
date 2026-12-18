@@ -461,8 +461,10 @@ export function buildDiagram(input: unknown): Built {
       return side === 'left' ? n.x : side === 'right' ? n.x + n.width : n.x + n.width / 2;
     };
     for (const list of ends.values()) {
-      // a side where only plain starts meet keeps its shared trunk
-      if (list.length < 2 || !list.some((x) => x.head)) continue;
+      // a side where only plain starts meet keeps its shared trunk, unless two of them carry words
+      // (on a shared trunk, one's words would sit on the other's line)
+      const worded = list.filter((x) => d.edges[Number(x.key.split(':')[0])].label).length;
+      if (list.length < 2 || (!list.some((x) => x.head) && worded < 2)) continue;
       list.sort((p, q) => from(p.other, p.otherSide) - from(q.other, q.otherSide));
       list.forEach((x, k) => spread.set(x.key, Math.round(((k + 1) / (list.length + 1)) * 1000) / 1000));
     }
