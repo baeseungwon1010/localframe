@@ -795,6 +795,29 @@ test('SVG: pasted or dropped, it becomes editable shapes', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test('a Mermaid chart pasted on the file list opens as a board', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: 'New file' }).first()).toBeVisible();
+  const paste = (text: string) =>
+    page.evaluate((t) => {
+      const data = new DataTransfer();
+      data.setData('text/plain', t);
+      const e = new ClipboardEvent('paste', { bubbles: true, cancelable: true });
+      Object.defineProperty(e, 'clipboardData', { value: data });
+      document.dispatchEvent(e);
+    }, text);
+  // a kind that isn't drawn: said so, and nothing opens
+  await paste('sequenceDiagram\n  A->>B: hi');
+  await expect(page.getByText(/sequenceDiagram isn't drawn here/)).toBeVisible();
+  // an ER diagram opens as a board
+  await paste('erDiagram\n  CUSTOMER ||--o{ ORDER : places\n  ORDER {\n    int id PK\n  }');
+  await expect(page).toHaveURL(/#\/file\//);
+  await expect(page.locator('canvas')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test('icons: search, insert, and the icon is editable layers', async ({ page }) => {
   const errors = await newFile(page);
   await page.getByRole('group', { name: 'Editor mode' }).getByRole('button', { name: 'Diagram' }).click();

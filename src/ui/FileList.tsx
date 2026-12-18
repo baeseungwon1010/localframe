@@ -195,7 +195,7 @@ export function FileList({ theme, setTheme }: { theme: Theme; setTheme: (t: Them
     }
   };
 
-  /** A diagram spec (docs/diagram-spec.md), imported or pasted: drawn, saved and opened as a board. */
+  /** A Mermaid chart, imported or pasted: read as a spec, then drawn like one. */
   const openMermaid = async (text: string) => {
     let spec;
     try {
@@ -206,6 +206,7 @@ export function FileList({ theme, setTheme }: { theme: Theme; setTheme: (t: Them
     }
     await openSpec(spec);
   };
+  /** A diagram spec (docs/diagram-spec.md), imported or pasted: drawn, saved and opened as a board. */
   const openSpec = async (spec: unknown) => {
     let file;
     try {
