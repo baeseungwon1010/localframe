@@ -691,7 +691,7 @@ export function buildDiagram(input: unknown): Built {
   {
     const frames = behind.filter((n) => n.type !== 'TEXT');
     const boxes = [...nodeIds.values()].map((id) => doc.worldBounds(id));
-    const NEAR = 10;
+    const NEAR = 12;
     const OFF = 16;
     for (const id of edgeIds) {
       const line = doc.get(id)!;
@@ -724,7 +724,10 @@ export function buildDiagram(input: unknown): Built {
             const run: Rect = upright ? { x: v - 1, y: lo, width: 2, height: hi - lo } : { x: lo, y: v - 1, width: hi - lo, height: 2 };
             return boxes.some((b) => area(run, { x: b.x - 4, y: b.y - 4, width: b.width + 8, height: b.height + 8 }) > 0);
           };
-          const next = [1, 1.5, 2, 2.5].map((f) => side + dir * OFF * f).find((v) => !alongSide(v) && !hits(v));
+          // (and where there's no room that way, across the side instead)
+          const next = [dir, -dir]
+            .flatMap((d) => [1, 1.5, 2, 2.5].map((f) => side + d * OFF * f))
+            .find((v) => !alongSide(v) && !hits(v));
           if (next === undefined) continue;
           for (const r of [p, q]) {
             if (upright) r.x = next;
