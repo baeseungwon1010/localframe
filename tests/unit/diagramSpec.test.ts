@@ -730,3 +730,14 @@ describe('a way back into a decision', () => {
     expect(line('Can you ping the server? → Does port 443 answer?').startBind).toMatchObject({ anchor: 'bottom' });
   });
 });
+
+describe('a dashed edge and a solid one leaving one side', () => {
+  it("leave from points of their own, so the dashed one isn't lost in the solid one", () => {
+    const b = buildDiagram({ direction: 'down', nodes: ['a', 'b', 'c', 'fix'], edges: ['a -> b', 'b -> c', 'c -> fix', 'fix -> b', 'fix --> a'] });
+    const starts = [...b.doc.all()].filter((n) => n.type === 'LINE' && n.name?.startsWith('fix →')).map((n) => {
+      const p = apply(b.doc.world(n.id), linePoints(n)[0]);
+      return `${Math.round(p.x)},${Math.round(p.y)}`;
+    });
+    expect(new Set(starts).size).toBe(2);
+  });
+});
