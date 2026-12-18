@@ -173,6 +173,8 @@ function roleOf(n: SceneNode, frame: boolean): Role | undefined {
   const stroke = n.strokes?.find((p) => 'color' in p && p.visible);
   const colour = (p: typeof fill | typeof stroke) => (p && 'color' in p ? p.color.toUpperCase() : undefined);
   for (const role of ROLES) {
+    // (a group is never plain white: its grey outline, shared with a plain box's, means muted)
+    if (frame && role === 'default') continue;
     const c = ROLE_COLORS[role];
     // a box is told by its fill; a group's frame (see-through) by its outline
     if (frame ? colour(stroke) === c.stroke.toUpperCase() : colour(fill) === c.fill.toUpperCase()) return role;
