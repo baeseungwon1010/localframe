@@ -299,3 +299,28 @@ describe('box sizes', () => {
     }
   });
 });
+
+describe('ends on a diamond', () => {
+  it('touch its outline, not the box around it', () => {
+    const b = buildDiagram({
+      direction: 'down',
+      nodes: ['a', { id: 'q', text: 'Result?', shape: 'diamond' }, 'x', 'y', 'z', 'w'],
+      edges: ['a -> q', 'q -> x: one', 'q -> y: two', 'q -> z: three', 'q -> w: four'],
+    });
+    const q = b.doc.get(b.ids.nodes.get('q')!)!;
+    const [cx, cy] = [q.x + q.width / 2, q.y + q.height / 2];
+    for (const id of b.ids.edges.slice(1)) {
+      const m = b.doc.world(id);
+      const start = apply(m, linePoints(b.doc.get(id)!)[0]);
+      expect(Math.abs(start.x - cx) / (q.width / 2) + Math.abs(start.y - cy) / (q.height / 2)).toBeCloseTo(1, 1);
+    }
+  });
+});
+
+describe('a store only one box uses', () => {
+  it('sits beside that box, not a step further on', () => {
+    const b = buildDiagram({ direction: 'down', nodes: ['see', 'tests', { id: 'lab', shape: 'cylinder' }, 'result'], edges: ['see -> tests', 'tests <-> lab: order / results', 'tests -> result'] });
+    const [tests, lab] = ['tests', 'lab'].map((id) => b.doc.get(b.ids.nodes.get(id)!)!);
+    expect(lab.y + lab.height / 2).toBeCloseTo(tests.y + tests.height / 2, 0);
+  });
+});

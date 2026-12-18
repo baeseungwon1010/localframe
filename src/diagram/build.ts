@@ -82,8 +82,21 @@ type Placed = { id: string; layer: number; x: number; y: number; width: number; 
 /** Layers along the flow: every edge goes from an earlier layer to a later one, loops aside. */
 function layers(d: Diagram): { layer: Map<string, number>; back: Set<number> } {
   const out = new Map(d.nodes.map((n) => [n.id, [] as { to: string; i: number }[]]));
-  // a plain line (no arrow) says two boxes are related, not that one comes after the other
-  d.edges.forEach((e, i) => e.arrow !== 'none' && out.get(e.from)!.push({ to: e.to, i }));
+  // a plain line (no arrow) says two boxes are related, not that one comes after the other; so
+  // does a two-way edge to a store only one box uses (its database, say): it sits beside that box
+  const partners = (id: string) => new Set(d.edges.flatMap((e) => (e.from === id ? [e.to] : e.to === id ? [e.from] : [])));
+  const aside = new Set(
+    d.nodes
+      .filter((n) => {
+        const ps = [...partners(n.id)];
+        // (a store in a group of its own belongs with that group, not beside its user)
+        const user = d.nodes.find((o) => o.id === ps[0]);
+        return n.shape === 'cylinder' && ps.length === 1 && (!n.group || n.group === user?.group) && d.edges.every((e) => (e.from !== n.id && e.to !== n.id) || e.arrow !== 'end');
+      })
+      .map((n) => n.id),
+  );
+  const ordering = (e: Diagram['edges'][number]) => e.arrow !== 'none' && !aside.has(e.from) && !aside.has(e.to);
+  d.edges.forEach((e, i) => ordering(e) && out.get(e.from)!.push({ to: e.to, i }));
   // edges that close a loop are turned round for layering (depth-first, in the order given)
   const back = new Set<number>();
   const state = new Map<string, 1 | 2>();
@@ -98,7 +111,7 @@ function layers(d: Diagram): { layer: Map<string, number>; back: Set<number> } {
   for (const n of d.nodes) if (!state.has(n.id)) visit(n.id);
   // longest path from the starts
   const layer = new Map(d.nodes.map((n) => [n.id, 0]));
-  const forward = d.edges.flatMap((e, i) => (e.arrow === 'none' ? [] : [back.has(i) ? { from: e.to, to: e.from } : e]));
+  const forward = d.edges.flatMap((e, i) => (!ordering(e) ? [] : [back.has(i) ? { from: e.to, to: e.from } : e]));
   for (let pass = 0; pass < d.nodes.length; pass++) {
     let changed = false;
     for (const e of forward) {
@@ -110,11 +123,12 @@ function layers(d: Diagram): { layer: Map<string, number>; back: Set<number> } {
     }
     if (!changed) break;
   }
-  // a box tied on only by plain lines sits beside what it's tied to, not up at the start
+  // a box tied on only by plain lines (or a store, by its two-way edge) sits beside what it's tied
+  // to, not up at the start
   const ordered = new Set(forward.flatMap((e) => [e.from, e.to]));
   for (let pass = 0; pass < 3; pass++) {
     for (const e of d.edges) {
-      if (e.arrow !== 'none') continue;
+      if (ordering(e)) continue;
       for (const [loose, tied] of [[e.to, e.from], [e.from, e.to]]) {
         if (!ordered.has(loose) && ordered.has(tied)) {
           layer.set(loose, layer.get(tied)!);
