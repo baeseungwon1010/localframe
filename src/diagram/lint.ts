@@ -105,6 +105,19 @@ export function lintDiagram(b: Built): { issues: Issue[]; size: { width: number;
       }
     }
   });
+  // an edge drawn over a group's title hides the name of the group
+  const titles = frames.flatMap(([g, frame]) => {
+    const t = all.find((n) => n.type === 'TEXT' && n.parentId === null && n.x >= frame.x && n.x < frame.x + 40 && n.y >= frame.y && n.y < frame.y + 30);
+    return t ? [[g, t] as const] : [];
+  });
+  b.ids.edges.forEach((_, i) => {
+    const e = d.edges[i];
+    for (const [g, t] of titles) {
+      if (pathHits(paths[i], shrink(t, -2))) {
+        issues.push({ level: 'warn', code: 'edge-over-title', message: `The edge ${e.from} → ${e.to} runs over the title of group "${g}". Reorder the nodes or groups so the edge doesn't pass the group's top.`, at: e.from });
+      }
+    }
+  });
   // two edges drawn along the same path: the one on top hides the other
   for (let i = 0; i < paths.length; i++) {
     for (let j = i + 1; j < paths.length; j++) {
