@@ -627,8 +627,15 @@ function buildWith(input: unknown, roundSkips: boolean): { built: Built; skips: 
     if (out.length < 2 || out.length > 3) continue;
     const order = [...out].sort((p, q) => middle(d.edges[p].to) - middle(d.edges[q].to));
     const [first, last] = [order[0], order[order.length - 1]];
-    sides[first] = [across ? 'top' : 'left', sides[first][1]];
-    sides[last] = [across ? 'bottom' : 'right', sides[last][1]];
+    // (of two answers, one off to a side and one under the decision, the one under goes straight
+    // on: from a side point it would double back across the decision)
+    const box = doc.get(nodeIds.get(n.id)!)!;
+    const quarter = (across ? box.height : box.width) / 4;
+    const beyond = (i: number, dir: number) => (middle(d.edges[i].to) - middle(n.id)) * dir > quarter;
+    const [l, r] = [beyond(first, -1), beyond(last, 1)];
+    const straight = out.length === 2 && l !== r;
+    if (!straight || l) sides[first] = [across ? 'top' : 'left', sides[first][1]];
+    if (!straight || r) sides[last] = [across ? 'bottom' : 'right', sides[last][1]];
   }
   // arrowheads that land on one side of a box are spread along it, in the order their other ends
   // come, so they don't merge into one (edges leaving without an arrowhead still share a trunk)

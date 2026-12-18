@@ -428,3 +428,20 @@ describe('words no edge leaves room for', () => {
     expect(lintDiagram(b).issues.map((i) => i.code)).not.toContain('edge-over-words');
   });
 });
+
+describe("a decision's answer under it", () => {
+  it('goes straight on from the far point when the other answer is off to a side', () => {
+    const spec = JSON.parse(`{
+      "direction": "down",
+      "nodes": ["cart", "address", {"id": "stock", "text": "In stock?", "shape": "diamond"}, "backorder", "pay",
+        {"id": "payok", "text": "Payment ok?", "shape": "diamond"}, {"id": "fraud", "text": "Fraud check passed?", "shape": "diamond"},
+        "review", "confirm", "email", "cancel"],
+      "edges": ["cart -> address", "address -> stock", "stock -> pay: yes", "stock -> backorder: no", "backorder --> cart: edit cart",
+        "pay -> payok", "payok -> fraud: yes", "payok --> pay: declined, retry", "fraud -> confirm: yes", "fraud -> review: unsure",
+        "review -> confirm: approved", "review -> cancel: rejected", "backorder -> confirm: accepted", "confirm -> email"]
+    }`);
+    const b = buildDiagram(spec);
+    const line = [...b.doc.all()].find((n) => n.type === 'LINE' && n.startBind?.nodeId === b.ids.nodes.get('fraud') && n.endBind?.nodeId === b.ids.nodes.get('review'))!;
+    expect(line.startBind!.anchor).toBe('bottom');
+  });
+});
