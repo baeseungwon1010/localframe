@@ -298,3 +298,23 @@ describe('Mermaid mind maps', () => {
     expect(xs.size).toBe(3);
   });
 });
+
+describe('leaving a group where everything in it leads on', () => {
+  it('leaves from where it is entered, in a state diagram and in a flowchart', () => {
+    const state = specFromMermaid(`stateDiagram-v2
+    state Call {
+        [*] --> Talking
+        Talking --> Muted
+        Muted --> Talking
+    }
+    Call --> Idle : hang up`);
+    expect(state.edges).toContainEqual({ from: 'Talking', to: 'Idle', label: 'hang up' });
+    const flow = specFromMermaid(`flowchart TD
+    subgraph Loop
+        a --> b
+        b --> a
+    end
+    Loop --> c`);
+    expect(flow.edges).toContainEqual(expect.objectContaining({ from: 'a', to: 'c' }));
+  });
+});

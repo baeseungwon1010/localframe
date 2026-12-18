@@ -111,7 +111,8 @@ function joinGroupEdges(nodes: Map<string, MNode>, edges: NonNullable<DiagramSpe
     const ids = new Set(members.map((n) => n.id));
     const inner = edges.filter((e): e is Exclude<typeof e, string> => typeof e !== 'string' && ids.has(e.from) && ids.has(e.to));
     const first = members.find((n) => !inner.some((e) => e.to === n.id)) ?? members[0];
-    const last = [...members].reverse().find((n) => !inner.some((e) => e.from === n.id)) ?? members[members.length - 1];
+    // (where every member leads on inside it, round and round, it's left from where it's entered)
+    const last = [...members].reverse().find((n) => !inner.some((e) => e.from === n.id)) ?? first;
     let used = false;
     for (const e of edges) {
       if (typeof e === 'string') continue;
@@ -240,7 +241,12 @@ function specFromMermaidState(lines: string[], title: string | undefined): Diagr
       const mark = members.find((m) => m.startsWith(end ? '[*]end' : '[*]start') && nodes.get(m)!.group === g.id);
       if (mark) return [mark];
       const free = members.filter((m) => !inner.some((e) => (end ? e.from === m : e.to === m)));
-      return free.length ? free : [members[end ? members.length - 1 : 0]];
+      if (free.length) return free;
+      if (!end) return [members[0]];
+      // (where every state in it leads on, round and round, it's left from where it's entered)
+      const start = members.find((m) => m.startsWith('[*]start') && nodes.get(m)!.group === g.id);
+      const entered = start && inner.find((e) => e.from === start)?.to;
+      return [entered ?? members.find((m) => !m.startsWith('[*]')) ?? members[0]];
     };
     const kept: typeof edges = [];
     for (const e of edges) {
