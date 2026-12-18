@@ -976,7 +976,10 @@ export function buildWith(input: unknown, roundSkips: boolean, keepStraight = tr
       const [node, side] = [...ends.entries()].find(([, l]) => l === list)![0].split(':');
       // (nor one where a dashed edge would share a solid one's trunk: it disappears into it)
       const styles = new Set(list.map((x) => !!d.edges[Number(x.key.split(':')[0])].dashed)).size;
-      if (list.length < 2 || (!list.some((x) => x.head) && worded < 2 && styles === 1) || fromPoint.has(`${node}:${side}`)) continue;
+      // (nor one where an edge with words goes straight across: the others turn off its line near
+      // the far end, so its words would sit on the trunk they share)
+      const straightWords = list.some((x) => d.edges[Number(x.key.split(':')[0])].label && Math.abs(middle(x.other) - middle(node)) < 2);
+      if (list.length < 2 || (!list.some((x) => x.head) && (worded < 2 && !straightWords) && styles === 1) || fromPoint.has(`${node}:${side}`)) continue;
       // (many edges coming into a box's entry side, from earlier steps, all drawn alike, merge
       // into one trunk with one arrowhead: a row of arrowheads side by side reads as noise, and
       // their ways in cross)

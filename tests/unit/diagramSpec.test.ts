@@ -741,3 +741,10 @@ describe('a dashed edge and a solid one leaving one side', () => {
     expect(new Set(starts).size).toBe(2);
   });
 });
+
+describe('an edge with words going straight across, beside one turning off from the same side', () => {
+  it("leaves from a point of its own, so its words aren't on the other's line", () => {
+    const b = buildDiagram(JSON.parse(readFileSync(join(__dirname, '../fixtures/fuzz-words.json'), 'utf8')));
+    expect(lintDiagram(b).issues.filter((i) => i.code === 'edge-over-words')).toEqual([]);
+  });
+});
