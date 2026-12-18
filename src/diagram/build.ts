@@ -1819,6 +1819,84 @@ export function buildWith(input: unknown, roundSkips: boolean, keepStraight = tr
       }
     }
   }
+  // an edge that comes down a run, jogs aside just before its box and goes in, goes straight in
+  // instead, where the run already meets the box's side clear of other ends: the jog only shifted
+  // it along the side (likewise for one leaving a box)
+  {
+    const boxes = [...nodeIds.values()].map((id) => doc.worldBounds(id));
+    const pointsOf = (i: number) => linePoints(doc.get(edgeIds[i])!).map((p) => apply(doc.world(edgeIds[i]), p));
+    const endsOn = (node: string, side: string, skip: number) =>
+      d.edges.flatMap((e, j) => {
+        if (j === skip) return [];
+        const pts = pointsOf(j);
+        return [...(e.from === node && sides[j][0] === side ? [pts[0]] : []), ...(e.to === node && sides[j][1] === side ? [pts[pts.length - 1]] : [])];
+      });
+    d.edges.forEach((e, i) => {
+      for (const last of [true, false]) {
+        const bind = last ? 'endBind' : 'startBind';
+        const line = doc.get(edgeIds[i])!;
+        if (!line[bind]) continue;
+        const raw = pointsOf(i);
+        const pts = last ? raw : [...raw].reverse();
+        const n = pts.length;
+        if (n < 4) continue;
+        const [run, jog, stub, end] = [pts[n - 4], pts[n - 3], pts[n - 2], pts[n - 1]];
+        const upright = Math.abs(stub.x - end.x) < 0.5;
+        const X = upright ? 'x' : 'y';
+        const Y = upright ? 'y' : 'x';
+        // (a run along the stub's way, a short jog across, then the stub)
+        if (Math.abs(run[X] - jog[X]) > 0.5 || Math.abs(jog[Y] - stub[Y]) > 0.5 || Math.abs(jog[X] - stub[X]) > 60) continue;
+        const node = last ? e.to : e.from;
+        // (only on a plain box's straight side, and not into a trunk that merges the ways in)
+        if (!['box', 'note'].includes(d.nodes.find((x) => x.id === node)!.shape) || (last && toPoint.has(node))) continue;
+        const box = doc.worldBounds(nodeIds.get(node)!);
+        const [sLo, sHi] = upright ? [box.x, box.x + box.width] : [box.y, box.y + box.height];
+        const at = (jog[X] - sLo) / (sHi - sLo);
+        if (at < 0.15 || at > 0.85) continue;
+        const side = last ? sides[i][1] : sides[i][0];
+        if (endsOn(node, side, i).some((p) => Math.abs(p[X] - jog[X]) < 16)) continue;
+        const straight = { ...end, [X]: jog[X] } as Point;
+        const moved = [...pts.slice(0, n - 3), straight];
+        // (nothing cut on the way in, and no other edge's run met along it)
+        const seg = { x: Math.min(run.x, straight.x) - 1, y: Math.min(run.y, straight.y) - 1, width: Math.abs(run.x - straight.x) + 2, height: Math.abs(run.y - straight.y) + 2 };
+        if (boxes.some((b) => b !== box && area(seg, { x: b.x + 3, y: b.y + 3, width: b.width - 6, height: b.height - 6 }) > 0)) continue;
+        const meets = d.edges.some((_, j) => {
+          if (j === i) return false;
+          const o = pointsOf(j);
+          return o.slice(1).some((q, k) => {
+            const p = o[k];
+            if (Math.abs(p[X] - q[X]) > 0.5 || Math.abs(p[X] - jog[X]) > 6) return false;
+            return Math.min(Math.max(p[Y], q[Y]), Math.max(run[Y], straight[Y])) - Math.max(Math.min(p[Y], q[Y]), Math.min(run[Y], straight[Y])) > 0;
+          });
+        });
+        if (meets) continue;
+        // (nor crossing more edges than before)
+        const cross = (path: Point[]) =>
+          d.edges.reduce((c, _, j) => {
+            if (j === i) return c;
+            const o = pointsOf(j);
+            let k = 0;
+            for (let a = 0; a + 1 < path.length; a++)
+              for (let b = 0; b + 1 < o.length; b++) {
+                const [p, q, u, v] = [path[a], path[a + 1], o[b], o[b + 1]];
+                const h1 = Math.abs(p.y - q.y) < 0.5, h2 = Math.abs(u.y - v.y) < 0.5;
+                if (h1 === h2) continue;
+                const [hp, hq, vp, vq] = h1 ? [p, q, u, v] : [u, v, p, q];
+                if (vp.x > Math.min(hp.x, hq.x) + 0.5 && vp.x < Math.max(hp.x, hq.x) - 0.5 && hp.y > Math.min(vp.y, vq.y) + 0.5 && hp.y < Math.max(vp.y, vq.y) - 0.5) k++;
+              }
+            return c + k;
+          }, 0);
+        if (cross(moved) > cross(pts)) continue;
+        const ordered = last ? moved : [...moved].reverse();
+        const pw = doc.parentWorld(line);
+        const toParent = invert(pw);
+        const next = lineFromEnds({ ...line, [bind]: { ...line[bind]!, at: Math.round(at * 1000) / 1000 } }, apply(toParent, ordered[0]), apply(toParent, ordered[ordered.length - 1]));
+        doc.set({ ...next, route: [] });
+        const inv = invert(doc.world(edgeIds[i]));
+        doc.set({ ...next, route: ordered.slice(1, -1).map((w) => { const l = apply(inv, w); return { x: Math.round(l.x * 100) / 100, y: Math.round(l.y * 100) / 100 }; }) });
+      }
+    });
+  }
   // a group's title an edge runs over (one coming in over it, say) goes to the frame's other corner
   const lifted: string[] = [];
   {

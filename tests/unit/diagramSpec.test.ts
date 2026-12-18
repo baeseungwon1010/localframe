@@ -817,3 +817,12 @@ describe('a stub that would run a pixel past its turn', () => {
     }
   });
 });
+
+describe('an edge that would jog aside just before its box', () => {
+  it('goes straight in where its run already meets the box clear of other ends', () => {
+    const b = buildDiagram(JSON.parse(readFileSync(join(__dirname, '../fixtures/diagrams/c-refactor2.json'), 'utf8')));
+    const line = [...b.doc.all()].find((n) => n.type === 'LINE' && n.name === 'Is the deadline this week? → Refactor now')!;
+    // (out of the decision's side point, one turn, straight down in)
+    expect(linePoints(line).length).toBe(3);
+  });
+});
