@@ -266,7 +266,7 @@ function segmentHitsRect(a: Point, b: Point, r: Rect): boolean {
 }
 
 /** The longest stretch two paths run along together (straight runs on one line, overlapping). */
-function sharedRun(p: Point[], q: Point[]): number {
+export function sharedRun(p: Point[], q: Point[]): number {
   let best = 0;
   for (let i = 0; i + 1 < p.length; i++) {
     for (let j = 0; j + 1 < q.length; j++) {

@@ -9,7 +9,7 @@ import { heightForLabel, labelNode } from '../engine/labels.ts';
 import { type Point, type Rect, apply, invert } from '../engine/math.ts';
 import { createNode, solid } from '../engine/nodes.ts';
 import { layoutText } from '../engine/text.ts';
-import { crossCount, lintDiagram } from './lint.ts';
+import { crossCount, lintDiagram, sharedRun } from './lint.ts';
 import { shapeVector } from '../engine/vector.ts';
 import { type Diagram, type SpecNode, groupPath, readSpec } from './spec.ts';
 
@@ -1620,6 +1620,60 @@ export function buildWith(input: unknown, roundSkips: boolean, keepStraight = tr
       }
       if (!changed) break;
     }
+  }
+  // two edges whose stubs lie on one line, out of boxes facing each other across a narrow gap and
+  // each turning where the other runs, read as one: they swap where they turn, and cross once
+  {
+    const boxes = [...nodeIds.values()].map((id) => doc.worldBounds(id));
+    const pointsOf = (i: number) => linePoints(doc.get(edgeIds[i])!).map((p) => apply(doc.world(edgeIds[i]), p));
+    const put = (i: number, pts: Point[]) => {
+      const line = doc.get(edgeIds[i])!;
+      const inv = invert(doc.world(edgeIds[i]));
+      doc.set({ ...line, route: pts.slice(1, -1).map((w) => { const l = apply(inv, w); return { x: Math.round(l.x * 100) / 100, y: Math.round(l.y * 100) / 100 }; }) });
+    };
+    // (an edge's stub at one end: the end, the turn, the point after it; and which way it runs)
+    const stub = (pts: Point[], last: boolean) => {
+      if (pts.length < 3) return null;
+      const [k0, k1, k2] = last ? [pts.length - 1, pts.length - 2, pts.length - 3] : [0, 1, 2];
+      const upright = Math.abs(pts[k0].x - pts[k1].x) < 0.5;
+      if (!upright && Math.abs(pts[k0].y - pts[k1].y) > 0.5) return null;
+      return { k1, k2, upright, at: upright ? pts[k0].x : pts[k0].y, from: upright ? pts[k0].y : pts[k0].x, turn: upright ? pts[k1].y : pts[k1].x };
+    };
+    for (let i = 0; i < d.edges.length; i++)
+      for (let j = i + 1; j < d.edges.length; j++) {
+        const [e, f] = [d.edges[i], d.edges[j]];
+        if ([e.from, e.to].some((x) => x === f.from || x === f.to)) continue;
+        const [p, q] = [pointsOf(i), pointsOf(j)];
+        if (sharedRun(p, q) < 16) continue;
+        for (const [la, lb] of [[false, false], [false, true], [true, false], [true, true]] as const) {
+          const [a, b] = [stub(p, la), stub(q, lb)];
+          if (!a || !b || a.upright !== b.upright || Math.abs(a.at - b.at) > 0.5) continue;
+          // (they run opposite ways, each past where the other turns)
+          if (Math.sign(a.turn - a.from) === Math.sign(b.turn - b.from)) continue;
+          const [np, nq] = [p.map((w) => ({ ...w })), q.map((w) => ({ ...w }))];
+          const Y = a.upright ? 'y' : 'x';
+          for (const k of [a.k1, a.k2]) np[k][Y] = b.turn;
+          for (const k of [b.k1, b.k2]) nq[k][Y] = a.turn;
+          // (each still leaves its box the way it did, a stub long enough to see)
+          if (Math.sign(b.turn - a.from) !== Math.sign(a.turn - a.from) || Math.abs(b.turn - a.from) < 8) continue;
+          if (Math.sign(a.turn - b.from) !== Math.sign(b.turn - b.from) || Math.abs(a.turn - b.from) < 8) continue;
+          const cuts = (path: Point[], own: string[]) =>
+            path.slice(1).some((w, k) => {
+              const v = path[k];
+              const seg = { x: Math.min(v.x, w.x) - 1, y: Math.min(v.y, w.y) - 1, width: Math.abs(v.x - w.x) + 2, height: Math.abs(v.y - w.y) + 2 };
+              const mine = own.map((id) => doc.worldBounds(nodeIds.get(id)!));
+              return boxes.some((o) => !mine.some((m) => m.x === o.x && m.y === o.y) && area(seg, { x: o.x + 3, y: o.y + 3, width: o.width - 6, height: o.height - 6 }) > 0);
+            });
+          if (sharedRun(np, nq) >= 16 || cuts(np, [e.from, e.to]) || cuts(nq, [f.from, f.to])) continue;
+          // (nor onto a third edge's line)
+          const meets = (path: Point[], at: number) =>
+            d.edges.some((g, o) => o !== i && o !== j && ![g.from, g.to].some((x) => x === d.edges[at].from || x === d.edges[at].to) && sharedRun(path, pointsOf(o)) >= 16);
+          if (meets(np, i) || meets(nq, j)) continue;
+          put(i, np);
+          put(j, nq);
+          break;
+        }
+      }
   }
   // two edges that cross between two columns, each leaving one and reaching the other, overlap in
   // one column whichever turns first: there, the end that arrives moves along its box's side,

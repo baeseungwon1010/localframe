@@ -858,3 +858,10 @@ describe('boxes in a layer swapped about', () => {
     expect(lintDiagram(b).issues.filter((i) => i.code === 'crossings')).toEqual([]);
   });
 });
+
+describe('two stubs on one line across a narrow gap', () => {
+  it('swap where they turn, so they cross once instead of reading as one', () => {
+    const b = buildDiagram(JSON.parse(readFileSync(join(__dirname, '../fixtures/fuzz-stub-swap.json'), 'utf8')));
+    expect(lintDiagram(b).issues.filter((i) => i.code === 'shared-run')).toEqual([]);
+  });
+});
