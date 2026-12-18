@@ -459,3 +459,16 @@ describe('a decision with four answers', () => {
     for (const s of outs.filter((s) => s.anchor === 'right')) expect(s.at ?? 0.5).toBe(0.5);
   });
 });
+
+describe('a loop with a dashed edge in it', () => {
+  it('turns the dashed edge round, not a solid one', () => {
+    const b = buildDiagram({
+      direction: 'down',
+      nodes: ['hotfix', 'main', 'cut', 'test', 'tag'],
+      edges: ['hotfix --> tag', 'main -> cut', 'cut -> test', 'test -> tag: yes', 'tag --> main: backport'],
+    });
+    const y = (id: string) => b.doc.get(b.ids.nodes.get(id)!)!.y;
+    expect(y('main')).toBeLessThan(y('cut'));
+    expect(y('test')).toBeLessThan(y('tag'));
+  });
+});

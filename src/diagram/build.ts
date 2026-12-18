@@ -99,18 +99,38 @@ function layers(d: Diagram): { layer: Map<string, number>; back: Set<number> } {
   );
   const ordering = (e: Diagram['edges'][number]) => e.arrow !== 'none' && !aside.has(e.from) && !aside.has(e.to);
   d.edges.forEach((e, i) => ordering(e) && out.get(e.from)!.push({ to: e.to, i }));
-  // edges that close a loop are turned round for layering (depth-first, in the order given)
+  // edges that close a loop are turned round for layering (depth-first, in the order given). The
+  // solid edges go first: a dashed one is the way back more often than not (a retry, a backport),
+  // so it's turned round only where it closes a loop of its own
   const back = new Set<number>();
   const state = new Map<string, 1 | 2>();
   const visit = (id: string) => {
     state.set(id, 1);
     for (const { to, i } of out.get(id)!) {
+      if (d.edges[i].dashed) continue;
       if (state.get(to) === 1) back.add(i);
       else if (!state.has(to)) visit(to);
     }
     state.set(id, 2);
   };
   for (const n of d.nodes) if (!state.has(n.id)) visit(n.id);
+  const ahead = new Map(d.nodes.map((n) => [n.id, out.get(n.id)!.filter(({ i }) => !d.edges[i].dashed && !back.has(i)).map(({ to }) => to)]));
+  const reaches = (from: string, to: string) => {
+    const seen = new Set([from]);
+    const stack = [from];
+    while (stack.length) {
+      const id = stack.pop()!;
+      if (id === to) return true;
+      for (const next of ahead.get(id)!) if (!seen.has(next)) seen.add(next), stack.push(next);
+    }
+    return false;
+  };
+  for (const n of d.nodes)
+    for (const { to, i } of out.get(n.id)!) {
+      if (!d.edges[i].dashed) continue;
+      if (reaches(to, n.id)) back.add(i);
+      else ahead.get(n.id)!.push(to);
+    }
   // longest path from the starts
   const layer = new Map(d.nodes.map((n) => [n.id, 0]));
   const forward = d.edges.flatMap((e, i) => (!ordering(e) ? [] : [back.has(i) ? { from: e.to, to: e.from } : e]));
