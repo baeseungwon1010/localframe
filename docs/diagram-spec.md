@@ -49,7 +49,7 @@ An AI in a chat (with no tools to run) can still hand over a finished diagram:
   `A@{ shape: diam, label: "Ok?" }` form reads too (shapes without a match are boxes), and
   `A ~~~ B` draws no edge.
   A state diagram (`stateDiagram-v2`) reads too: states and transitions with their words, `[*]` as
-  Start and End, a composite state as a group, `<<choice>>` as a decision, descriptions and notes
+  Start and End, a composite state as a group, `<<choice>>` as a bare branch point, descriptions and notes
   as a state's note.
 
 - **Back from a board.** In the editor, *Copy as diagram spec* (right-click, or the command
@@ -102,7 +102,8 @@ A node is a string or an object.
 - `"id"`: a box whose text is its id.
 - `"id: Text"`: a box with an id and its own text.
 - `{ "id", "text", "note", "shape", "role", "group" }`, all but `id` optional:
-  - `text`: the words in the box (short: a name or a step).
+  - `text`: the words in the box (short: a name or a step). A `diamond` with `"text": ""` is a
+    bare branch point, drawn small.
   - `note`: one or two smaller lines under the text, for detail.
   - `shape`: `box` (default), `pill`, `ellipse`, `diamond` (a decision), `cylinder` (a store or
     database), `document`, `chevron` (a step in a sequence), `parallelogram` (input or output),

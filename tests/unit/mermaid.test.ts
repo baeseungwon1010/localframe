@@ -126,7 +126,7 @@ describe('Mermaid flowcharts', () => {
       note left of A : first step`);
     const byId = new Map(spec.nodes.map((n) => (typeof n === 'string' ? [n, { id: n }] : [n.id, n])));
     expect(spec.direction).toBe('down');
-    expect(byId.get('Check')).toMatchObject({ shape: 'diamond' });
+    expect(byId.get('Check')).toMatchObject({ shape: 'diamond', text: '' });
     expect(byId.get('Idle')).toMatchObject({ note: 'waiting' });
     expect(byId.get('A')).toMatchObject({ group: 'Work', note: 'first step' });
     expect(spec.groups).toEqual([{ id: 'Work', title: 'Doing work' }]);
@@ -208,5 +208,10 @@ describe('Mermaid flowcharts', () => {
   it('read words without markdown emphasis or icons', () => {
     const spec = specFromMermaid('flowchart LR\n  A["`**Bold** and _soft_ words`"] --> B["fa:fa-user Customer"]');
     expect(spec.nodes).toEqual([{ id: 'A', text: 'Bold and soft words' }, { id: 'B', text: 'Customer' }]);
+  });
+
+  it('read a state description given with the state keyword', () => {
+    const spec = specFromMermaid('stateDiagram-v2\n  state A: waiting here\n  A --> B');
+    expect(spec.nodes[0]).toEqual({ id: 'A', note: 'waiting here' });
   });
 });

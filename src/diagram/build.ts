@@ -46,6 +46,9 @@ const GROUP_TITLE = 34; // room above a group's boxes for its title
 const MARGIN = 48;
 
 const color = (id: string) => DIAGRAM_COLORS.find((c) => c.id === id)!;
+/** The size of a diamond with no words: a point where the flow branches. */
+const BARE_POINT = 44;
+
 /** How much of a shape's width its words may use (the middle of a diamond is narrow). */
 const WIDTH_USE: Partial<Record<SpecNode['shape'], number>> = { diamond: 0.55, ellipse: 0.72, chevron: 0.7, parallelogram: 0.7 };
 
@@ -339,7 +342,7 @@ export function buildWith(input: unknown, roundSkips: boolean, keepStraight = tr
     // a diamond as wide as its question on one line takes the room of three boxes: past a
     // point its words wrap onto a second line instead
     const most = n.shape === 'diamond' ? 340 : NODE_MAX_WIDTH / use;
-    const width = Math.round(Math.min(most, Math.max(NODE_MIN.width, natural / use + PAD * 2)));
+    const width = n.text === '' ? BARE_POINT : Math.round(Math.min(most, Math.max(NODE_MIN.width, natural / use + PAD * 2)));
     const node = makeNode(doc, n, label, width);
     nodeIds.set(n.id, node.id);
     made.set(n.id, node);
@@ -1984,25 +1987,24 @@ function resized(n: SceneNode, width: number, height: number): SceneNode {
 /** One box of the spec as a layer, its height grown to fit its words. */
 function makeNode(doc: SceneDoc, n: SpecNode, label: TextStyle, width: number): SceneNode {
   const c = ROLE_COLORS[n.role];
-  const minH = n.shape === 'diamond' ? 110 : n.shape === 'cylinder' ? 80 : n.shape === 'bubble' ? 84 : NODE_MIN.height;
+  const minH = n.text === '' ? BARE_POINT : n.shape === 'diamond' ? 110 : n.shape === 'cylinder' ? 80 : n.shape === 'bubble' ? 84 : NODE_MIN.height;
   const kind = n.shape === 'ellipse' ? 'ELLIPSE' : n.shape === 'box' || n.shape === 'pill' || n.shape === 'note' ? 'RECTANGLE' : 'VECTOR';
   let node: SceneNode = {
     ...createNode(doc, kind, null, { x: 0, y: 0, width, height: minH }),
-    name: n.text,
+    name: n.text || n.id,
     fills: [solid(c.fill)],
     strokes: [solid(c.stroke)],
     strokeWeight: n.role === 'default' ? 1.5 : 2,
     strokeAlign: 'inside',
     strokeDash: n.role === 'muted' ? [6, 4] : [],
-    label,
-    labelColor: DIAGRAM_TEXT,
+    ...(label.characters ? { label, labelColor: DIAGRAM_TEXT } : {}),
   };
   if (kind === 'VECTOR') node = { ...node, shape: { kind: n.shape as 'diamond', count: 4, ratio: 0.5 } };
   if (n.shape === 'box') node = { ...node, radii: [12, 12, 12, 12] };
   if (n.shape === 'note') {
     node = { ...node, sticky: true, fills: [solid(color('yellow').sticky)], strokes: [], radii: [6, 6, 6, 6], label: { ...label, align: 'left' } };
   }
-  const height = Math.max(minH, heightForLabel(node) + 16);
+  const height = n.text === '' ? minH : Math.max(minH, heightForLabel(node) + 16);
   node = resized(node, width, height);
   // a pill is round at both ends whatever its height
   if (n.shape === 'pill') node = { ...node, radii: [height / 2, height / 2, height / 2, height / 2] };

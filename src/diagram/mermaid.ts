@@ -180,6 +180,12 @@ function specFromMermaidState(lines: string[], title: string | undefined): Diagr
       else note = { id: nt[1], words: [] };
       continue;
     }
+    // state Id : description
+    const sd = new RegExp(`^state\\s+(${ID})\\s*:\\s*(.+)$`, 'u').exec(stmt);
+    if (sd) {
+      addNote(sd[1], sd[2]);
+      continue;
+    }
     // state "Long name" as Id, state Id, either opening a composite with {, or marked <<choice>>
     const st = new RegExp(`^state\\s+(?:"([^"]*)"\\s+as\\s+(${ID})|(${ID}))\\s*(<<\\w+>>)?\\s*(\\{)?$`, 'iu').exec(stmt);
     if (st) {
@@ -192,7 +198,8 @@ function specFromMermaidState(lines: string[], title: string | undefined): Diagr
       }
       const n = touch(id);
       if (st[1] !== undefined) n.text = clip(cleanText(st[1]), 200);
-      if (/choice/i.test(st[4] ?? '')) n.shape = 'diamond';
+      // (a choice is a bare point where the flow branches, unless it's given a name to show)
+      if (/choice/i.test(st[4] ?? '')) (n.shape = 'diamond'), (n.text = st[1] !== undefined ? n.text : '');
       if (/fork|join/i.test(st[4] ?? '')) bars.add(id);
       continue;
     }
@@ -279,7 +286,7 @@ function specFromMermaidState(lines: string[], title: string | undefined): Diagr
     direction,
     nodes: [...nodes.values()].map((n) => ({
       id: clip(n.id, 80),
-      ...(n.text && n.text !== n.id ? { text: n.text } : {}),
+      ...(n.text === '' || (n.text && n.text !== n.id) ? { text: n.text } : {}),
       ...(n.note ? { note: n.note } : {}),
       ...(n.shape ? { shape: n.shape } : {}),
       ...(styles.role(n.id) ? { role: styles.role(n.id) } : {}),

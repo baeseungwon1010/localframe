@@ -762,3 +762,12 @@ describe('a run sharing a line with another in a tight gap between rows', () => 
     expect(lintDiagram(b).issues.filter((i) => i.code === 'shared-run')).toEqual([]);
   });
 });
+
+describe('a diamond with no words', () => {
+  it('is drawn as a small bare point where the flow branches', () => {
+    const b = buildDiagram({ nodes: ['a', { id: 'c', text: '', shape: 'diamond' }, 'x', 'y'], edges: ['a -> c', 'c -> x: yes', 'c -> y: no'] });
+    const c = b.doc.get(b.ids.nodes.get('c')!)!;
+    expect([c.width, c.height]).toEqual([44, 44]);
+    expect(c.label).toBeUndefined();
+  });
+});

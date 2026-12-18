@@ -151,7 +151,8 @@ export function readSpec(input: unknown): Diagram {
     if (byId.has(n.id)) problems.push(`nodes: "${n.id}" is listed twice`);
     const node: SpecNode = {
       id: n.id,
-      text: ('text' in n && n.text) || n.id,
+      // (a diamond given no words, "", is a bare branch point: drawn small and empty)
+      text: ('text' in n && n.text) || ('text' in n && n.text === '' && 'shape' in n && n.shape === 'diamond' ? '' : n.id),
       ...('note' in n && n.note ? { note: n.note } : {}),
       shape: ('shape' in n && n.shape) || 'box',
       role: ('role' in n && n.role) || 'default',
