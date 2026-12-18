@@ -1297,6 +1297,73 @@ function buildWith(input: unknown, roundSkips: boolean, keepStraight = true): { 
       if (!changed) break;
     }
   }
+  // a run along a box's side, a few pixels off it, reads as hugging it (or going in): it moves
+  // out to a clear distance, where that's clear of boxes, frame sides and other edges' runs
+  {
+    const CLOSE_TO_BOX = 20;
+    const AWAY = 28;
+    const frames = behind.filter((n) => n.type !== 'TEXT');
+    const boxes = [...nodeIds.values()].map((id) => doc.worldBounds(id));
+    const pointsOf = (id: string) => linePoints(doc.get(id)!).map((p) => apply(doc.world(id), p));
+    for (const [i, id] of edgeIds.entries()) {
+      const pts = pointsOf(id);
+      let moved = false;
+      for (let k = 1; k + 2 < pts.length; k++) {
+        const [p, q] = [pts[k], pts[k + 1]];
+        const upright = Math.abs(p.x - q.x) < 0.5;
+        if (!upright && Math.abs(p.y - q.y) > 0.5) continue;
+        const at = upright ? p.x : p.y;
+        const [lo, hi] = upright ? [Math.min(p.y, q.y), Math.max(p.y, q.y)] : [Math.min(p.x, q.x), Math.max(p.x, q.x)];
+        const box = boxes.find((b) => {
+          const [bLo, bHi] = upright ? [b.y, b.y + b.height] : [b.x, b.x + b.width];
+          const sides = upright ? [b.x, b.x + b.width] : [b.y, b.y + b.height];
+          return Math.min(hi, bHi) - Math.max(lo, bLo) >= 24 && sides.some((v) => Math.abs(at - v) < CLOSE_TO_BOX && Math.abs(at - v) > 0.5);
+        });
+        if (!box) continue;
+        const sides = upright ? [box.x, box.x + box.width] : [box.y, box.y + box.height];
+        const side = sides.reduce((a, b) => (Math.abs(at - a) < Math.abs(at - b) ? a : b));
+        const to = side + Math.sign(at - side) * AWAY;
+        const trial = pts.map((w) => ({ ...w }));
+        for (const w of [trial[k], trial[k + 1]]) (upright ? (w.x = to) : (w.y = to));
+        // (the stretches either side still go the way they went, and nothing new is cut or hugged)
+        const keeps = [k - 1, k + 1].every((j) => {
+          const [a, b, a0, b0] = [trial[j], trial[j + 1], pts[j], pts[j + 1]];
+          const [len, len0] = upright ? [b.x - a.x, b0.x - a0.x] : [b.y - a.y, b0.y - a0.y];
+          return Math.sign(len) === Math.sign(len0) && Math.abs(len) >= 12;
+        });
+        if (!keeps) continue;
+        const ends = [pts[0], pts[pts.length - 1]];
+        const others = boxes.filter((o) => !ends.some((w) => w.x >= o.x - 1 && w.x <= o.x + o.width + 1 && w.y >= o.y - 1 && w.y <= o.y + o.height + 1));
+        const seg = trial.slice(k - 1, k + 3);
+        if (others.some((o) => crossings(seg, { x: o.x - 8, y: o.y - 8, width: o.width + 16, height: o.height + 16 }))) continue;
+        const onFrame = frames.some((f) => {
+          const fs = upright ? [f.x, f.x + f.width] : [f.y, f.y + f.height];
+          const [fLo, fHi] = upright ? [f.y, f.y + f.height] : [f.x, f.x + f.width];
+          return Math.min(hi, fHi) - Math.max(lo, fLo) >= 24 && fs.some((v) => Math.abs(to - v) < 12);
+        });
+        if (onFrame) continue;
+        const onRun = edgeIds.some((o, j) => {
+          if (j === i) return false;
+          const op = pointsOf(o);
+          return op.slice(1).some((b, m) => {
+            const a = op[m];
+            const up = Math.abs(a.x - b.x) < 0.5;
+            if (up !== upright) return false;
+            const [oLo, oHi] = up ? [Math.min(a.y, b.y), Math.max(a.y, b.y)] : [Math.min(a.x, b.x), Math.max(a.x, b.x)];
+            return Math.abs((up ? a.x : a.y) - to) < 10 && Math.min(hi, oHi) - Math.max(lo, oLo) > 0;
+          });
+        });
+        if (onRun) continue;
+        pts.splice(0, pts.length, ...trial);
+        moved = true;
+      }
+      if (moved) {
+        const line = doc.get(id)!;
+        const inv = invert(doc.world(id));
+        doc.set({ ...line, route: pts.slice(1, -1).map((w) => { const l = apply(inv, w); return { x: Math.round(l.x * 100) / 100, y: Math.round(l.y * 100) / 100 }; }) });
+      }
+    }
+  }
   // a group's title an edge runs over (one coming in over it, say) goes to the frame's other corner
   const lifted: string[] = [];
   {
@@ -1347,6 +1414,7 @@ function buildWith(input: unknown, roundSkips: boolean, keepStraight = true): { 
   const paths = edgeIds.map(worldPath);
   const solids: Rect[] = [...[...nodeIds.values()].map((id) => doc.worldBounds(id)), ...behind.filter((n) => n.type === 'TEXT').map((n) => doc.worldBounds(n.id))];
   const words: Rect[] = [];
+  const wordsOf: number[] = []; // the edge each of the words is on
   const frameSides: Rect[] = behind
     .filter((n) => n.type !== 'TEXT' && n.name !== 'Title backing')
     .flatMap((f) => [
@@ -1426,7 +1494,7 @@ function buildWith(input: unknown, roundSkips: boolean, keepStraight = true): { 
               return Math.sign(len) === Math.sign(len0) && Math.abs(len) >= 12;
             });
             if (!keeps) continue;
-            const hits = (path: Point[]) => solids.some((o) => crossings(path, { x: o.x + 1, y: o.y + 1, width: o.width - 2, height: o.height - 2 })) || words.some((o) => crossings(path, o)) || crossings(path, r) > 0;
+            const hits = (path: Point[]) => solids.some((o) => crossings(path, { x: o.x + 1, y: o.y + 1, width: o.width - 2, height: o.height - 2 })) || words.some((o, w) => wordsOf[w] !== j && crossings(path, o)) || crossings(path, r) > 0;
             if (hits(moved.slice(k - 1, k + 3))) continue;
             const id = edgeIds[j];
             const ln = doc.get(id)!;
@@ -1439,6 +1507,7 @@ function buildWith(input: unknown, roundSkips: boolean, keepStraight = true): { 
       });
     }
     words.push(best.rect);
+    wordsOf.push(i);
     if (Math.abs(best.t - 0.5) > 1e-6) doc.set({ ...line, labelAt: Math.round(best.t * 1000) / 1000 });
   });
   // words that stick out past the margin push the whole diagram over, so the title still lines up
