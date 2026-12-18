@@ -476,13 +476,23 @@ function buildWith(input: unknown, roundSkips: boolean): { built: Built; skips: 
         const prev = pos(real(neighbours(id, [-1]))[0]);
         keep.set(id, start(prev) + size(prev) / 2 - size(pos(id)) / 2);
       }
-      // in order, with their gaps: pushed on from the left where they'd overlap
+      // in order, with their gaps: the other boxes before a chained one make room for it, pushed back
+      // where they'd overlap; then anything still overlapping is pushed on
+      const at = new Map(keep);
+      let limit = Infinity;
+      for (let i = row.length - 1; i >= 0; i--) {
+        const id = row[i];
+        const p = pos(id);
+        // (a chained box keeps its place: of two chains in one step, the later gives way, as before)
+        if (!chained(id)) at.set(id, Math.min(at.get(id)!, limit - size(p)));
+        limit = at.get(id)! - gapBefore(row, i);
+      }
       let end = -Infinity;
       row.forEach((id, i) => {
         const p = pos(id);
-        const at = Math.round(Math.max(keep.get(id)!, end + gapBefore(row, i)));
-        placed.set(id, across ? { ...p, y: at } : { ...p, x: at });
-        end = at + size(p);
+        const x = Math.round(Math.max(at.get(id)!, end + gapBefore(row, i)));
+        placed.set(id, across ? { ...p, y: x } : { ...p, x });
+        end = x + size(p);
       });
     }
   }

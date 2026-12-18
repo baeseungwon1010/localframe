@@ -472,3 +472,22 @@ describe('a loop with a dashed edge in it', () => {
     expect(y('test')).toBeLessThan(y('tag'));
   });
 });
+
+describe('a box in a chain with a box beside it', () => {
+  it('stays under the box before it: the one beside moves over', () => {
+    const b = buildDiagram({
+      direction: 'down',
+      nodes: ['cut', 'rc', 'hotfix', { id: 'test', text: 'Tests pass?', shape: 'diamond' }, 'tag', 'fix'],
+      edges: ['cut -> rc', 'rc -> test', 'test -> tag: yes', 'test -> fix: no', 'fix -> rc', 'hotfix --> tag'],
+      groups: [
+        { id: 'release', nodes: ['cut', 'tag'] },
+        { id: 'qa', nodes: ['rc', 'test', 'fix'], in: 'release' },
+      ],
+    });
+    const mid = (id: string) => {
+      const n = b.doc.get(b.ids.nodes.get(id)!)!;
+      return n.x + n.width / 2;
+    };
+    expect(Math.abs(mid('test') - mid('rc'))).toBeLessThan(1);
+  });
+});
