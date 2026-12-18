@@ -23,7 +23,7 @@ describe('Mermaid flowcharts', () => {
       class A hot`);
     expect(spec.direction).toBe('right');
     expect(spec.nodes).toEqual([
-      { id: 'A', text: 'Start', shape: 'pill' },
+      { id: 'A', text: 'Start', shape: 'pill', role: 'danger' },
       { id: 'B', text: 'Is it ok?', shape: 'diamond' },
       { id: 'C', text: 'Store', shape: 'cylinder' },
       { id: 'D', text: 'Input', shape: 'parallelogram' },
@@ -189,5 +189,19 @@ describe('Mermaid flowcharts', () => {
       cd --> mon`);
     expect(spec.edges).toContainEqual({ from: 'reg', to: 'stg' });
     expect(spec.edges).toContainEqual({ from: 'prod', to: 'mon' });
+  });
+
+  it('read a class or a fill as a role, by its name or its colour', () => {
+    const spec = specFromMermaid(`flowchart LR
+      U[User]:::actor --> A[API] --> E[Reject]
+      A --> D[(DB)] --> L[Old]
+      classDef actor fill:#fff
+      classDef bad fill:#ffcccc,stroke:#c00
+      class E bad
+      style D fill:#cfe8ff
+      style L fill:#999`);
+    const roles = Object.fromEntries(spec.nodes.map((n) => (typeof n === 'string' ? [n, undefined] : [n.id, n.role])));
+    // (a class by its name, else its fill; a style by its fill; none for a plain one)
+    expect(roles).toEqual({ U: 'external', A: undefined, E: 'danger', D: 'primary', L: 'muted' });
   });
 });

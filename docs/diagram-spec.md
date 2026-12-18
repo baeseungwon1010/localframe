@@ -39,7 +39,8 @@ An AI in a chat (with no tools to run) can still hand over a finished diagram:
   use Import file on a `.json` file holding it. It opens as a board.
 - **Mermaid.** A Mermaid flowchart (`flowchart TD` / `graph LR`) pasted the same way, imported as
   a `.mmd` file or given to `npm run diagram`, is read as the spec it says: nodes and their shapes,
-  edge words, dashes, arrowheads, subgraphs as groups. Styling is dropped. A spec says more (roles,
+  edge words, dashes, arrowheads, subgraphs as groups. Styling is dropped, but a node's class or
+  fill says its role: a class named like `error` or a red fill is `danger`, a blue one `primary`. A spec says more (roles,
   notes), so write one when you can; use this for charts that already exist.
   Some marks have no match and are drawn plainly: `--o` and `--x` ends as arrowheads, `==>` as
   a normal line, `{{hexagon}}` and `[[subroutine]]` as boxes. A node listed inside a subgraph

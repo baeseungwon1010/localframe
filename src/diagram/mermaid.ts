@@ -1,5 +1,7 @@
 import type { DiagramSpec, Shape } from './spec.ts';
 
+type Role = NonNullable<Extract<DiagramSpec['nodes'][number], object>['role']>;
+
 /**
  * Mermaid flowcharts read as diagram specs, so a chart someone already has (or an AI wrote in
  * Mermaid) is drawn by our builder. Only what a spec can say is kept: nodes and their shapes,
@@ -29,6 +31,7 @@ export function specFromMermaid(text: string): DiagramSpec {
   const edges: NonNullable<DiagramSpec['edges']> = [];
   const groups: MGroup[] = [];
   const open: string[] = []; // subgraphs we're inside, innermost last
+  const styles = new Styles();
 
   const touch = (id: string, text?: string, shape?: Shape) => {
     const n = nodes.get(id) ?? { id };
@@ -57,8 +60,9 @@ export function specFromMermaid(text: string): DiagramSpec {
         open.pop();
         continue;
       }
-      if (/^(classDef|class|style|linkStyle|click|direction|accTitle|accDescr)\b/i.test(stmt)) continue;
-      readChain(stmt, touch, edges);
+      if (styles.read(stmt)) continue;
+      if (/^(linkStyle|click|direction|accTitle|accDescr)\b/i.test(stmt)) continue;
+      readChain(stmt, touch, edges, (id, c) => styles.tag(id, c));
     }
   }
   joinGroupEdges(nodes, edges, groups);
@@ -73,7 +77,10 @@ export function specFromMermaid(text: string): DiagramSpec {
   return {
     ...(title ? { title: clip(title, 120) } : {}),
     direction: dir === 'LR' || dir === 'RL' ? 'right' : 'down',
-    nodes: [...nodes.values()].map((n) => ({ id: clip(n.id, 80), ...(n.text && n.text !== n.id ? { text: n.text } : {}), ...(n.shape ? { shape: n.shape } : {}), ...(n.group ? { group: n.group } : {}) })),
+    nodes: [...nodes.values()].map((n) => {
+      const role = styles.role(n.id);
+      return { id: clip(n.id, 80), ...(n.text && n.text !== n.id ? { text: n.text } : {}), ...(n.shape ? { shape: n.shape } : {}), ...(role ? { role } : {}), ...(n.group ? { group: n.group } : {}) };
+    }),
     edges,
     ...(used.size ? { groups: groups.filter((g) => used.has(g.id)) } : {}),
   };
@@ -147,14 +154,17 @@ function specFromMermaidState(lines: string[], title: string | undefined): Diagr
   };
   let note: { id: string; words: string[] } | null = null;
   const bars = new Set<string>(); // <<fork>> and <<join>>: points where the flow splits or meets
+  const styles = new Styles();
   for (const line of lines.slice(1)) {
     if (note) {
       if (/^end\s+note$/i.test(line)) addNote(note.id, note.words.join(' ')), (note = null);
       else note.words.push(line);
       continue;
     }
+    for (const m of line.matchAll(/([\p{L}\p{N}_][\p{L}\p{N}_.-]*):::([\w-]+)/gu)) styles.tag(m[1], m[2]);
     const stmt = line.replace(/:::[\w-]+/g, '').trim();
-    if (/^(classDef|class|style|linkStyle|click|accTitle|accDescr|hide|scale)\b/i.test(stmt) || stmt === '--') continue;
+    if (styles.read(stmt)) continue;
+    if (/^(linkStyle|click|accTitle|accDescr|hide|scale)\b/i.test(stmt) || stmt === '--') continue;
     const dir = /^direction\s+(TB|TD|BT|LR|RL)$/i.exec(stmt);
     if (dir) {
       if (!open.length) direction = /LR|RL/i.test(dir[1]) ? 'right' : 'down';
@@ -272,11 +282,94 @@ function specFromMermaidState(lines: string[], title: string | undefined): Diagr
       ...(n.text && n.text !== n.id ? { text: n.text } : {}),
       ...(n.note ? { note: n.note } : {}),
       ...(n.shape ? { shape: n.shape } : {}),
+      ...(styles.role(n.id) ? { role: styles.role(n.id) } : {}),
       ...(n.group ? { group: n.group } : {}),
     })),
     edges,
     ...(used.size ? { groups: groups.filter((g) => used.has(g.id)) } : {}),
   };
+}
+
+/**
+ * Mermaid's styling, read only for what it says about a node's part: a class or a fill colour
+ * becomes a role (a class named "error", say, or a red fill, is a danger). The colours themselves
+ * aren't kept: roles have their own.
+ */
+class Styles {
+  private defs = new Map<string, string>(); // class → its fill ('' for none)
+  private classOf = new Map<string, string>();
+  private fillOf = new Map<string, string>();
+
+  /** Whether the statement was styling (classDef, class, style), read into this. */
+  read(stmt: string): boolean {
+    const def = /^classDef\s+([\w,-]+)\s*(.*)$/i.exec(stmt);
+    if (def) {
+      for (const name of def[1].split(',')) this.defs.set(name, fillIn(def[2]));
+      return true;
+    }
+    const cls = /^class\s+([^\s]+)\s+([\w-]+)\s*;?$/i.exec(stmt);
+    if (cls) {
+      for (const id of cls[1].split(',')) this.tag(id.trim(), cls[2]);
+      return true;
+    }
+    const st = /^style\s+([^\s]+)\s+(.*)$/i.exec(stmt);
+    if (st) {
+      this.fillOf.set(st[1], fillIn(st[2]));
+      return true;
+    }
+    return /^(classDef|class|style)\b/i.test(stmt);
+  }
+
+  tag(id: string, cls: string) {
+    this.classOf.set(id, cls);
+  }
+
+  role(id: string): Role | undefined {
+    const cls = this.classOf.get(id);
+    return roleFromFill(this.fillOf.get(id) ?? '') ?? (cls ? roleFromName(cls) ?? roleFromFill(this.defs.get(cls) ?? '') : undefined);
+  }
+}
+
+/** The fill a style list (fill:#f96,stroke:#333) gives, or ''. */
+function fillIn(style: string): string {
+  return /(?:^|[,;\s])fill\s*:\s*([^,;\s]+)/i.exec(style)?.[1] ?? '';
+}
+
+const NAMED_ROLES: [RegExp, Role][] = [
+  [/err|fail|danger|crit|alert|reject|fatal/i, 'danger'],
+  [/warn|caution|pending|retry/i, 'warning'],
+  [/^ok|success|pass|done|complete|approv|healthy/i, 'ok'],
+  [/^ext|external|actor|user|client|partner|person/i, 'external'],
+  [/mute|disabled|inactive|optional|deprecated|legacy/i, 'muted'],
+  [/primary|^main|highlight|focus|important|^core|accent/i, 'primary'],
+];
+
+function roleFromName(name: string): Role | undefined {
+  return NAMED_ROLES.find(([re]) => re.test(name))?.[1];
+}
+
+/** A colour's role by its hue: red danger, orange and yellow warning, green ok, blue primary, purple external, grey muted. */
+function roleFromFill(fill: string): Role | undefined {
+  const named: Record<string, string> = { red: '#f00', green: '#0a0', blue: '#00f', yellow: '#ff0', orange: '#f80', purple: '#808', violet: '#8000ff', grey: '#888', gray: '#888', pink: '#f9c', lightblue: '#add8e6', lightgreen: '#90ee90', gold: '#ffd700' };
+  const hex = (named[fill.toLowerCase()] ?? fill).replace(/^#/, '');
+  if (!/^([0-9a-f]{3}|[0-9a-f]{6})([0-9a-f]{2})?$/i.test(hex)) return undefined;
+  const full = hex.length === 3 ? hex.replace(/./g, (c) => c + c) : hex.slice(0, 6);
+  const [r, g, b] = [0, 2, 4].map((k) => parseInt(full.slice(k, k + 2), 16) / 255);
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const light = (max + min) / 2;
+  const sat = max === min ? 0 : (max - min) / (1 - Math.abs(2 * light - 1));
+  // (white and near-white say nothing; a grey is muted)
+  if (light > 0.94) return undefined;
+  if (sat < 0.15) return light < 0.9 ? 'muted' : undefined;
+  const d = max - min;
+  let hue = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  hue = (hue * 60 + 360) % 360;
+  if (hue < 18 || hue >= 330) return 'danger';
+  if (hue < 65) return 'warning';
+  if (hue < 170) return 'ok';
+  if (hue < 255) return 'primary';
+  return 'external';
 }
 
 /** Lines with comments, front matter and blanks taken out. */
@@ -352,7 +445,7 @@ const LINK = /^(<)?(-\.+-|-{2,}|={2,}|~{3,})(>|o|x)?(?:\s*\|([^|]*)\|)?/;
 type Touch = (id: string, text?: string, shape?: Shape) => void;
 
 /** A statement like `A[Start] --> B{Ok?} -->|yes| C & D`. */
-function readChain(stmt: string, touch: Touch, edges: NonNullable<DiagramSpec['edges']>) {
+function readChain(stmt: string, touch: Touch, edges: NonNullable<DiagramSpec['edges']>, tag: (id: string, cls: string) => void) {
   let rest = stmt;
   const fail = () => new Error(`Can't read this line of the flowchart: ${stmt}`);
   const readNodes = (): string[] => {
@@ -362,8 +455,12 @@ function readChain(stmt: string, touch: Touch, edges: NonNullable<DiagramSpec['e
       const id = /^[\p{L}\p{N}_]+(?:[-.][\p{L}\p{N}_]+)*/u.exec(rest);
       if (!id) throw fail();
       rest = rest.slice(id[0].length);
-      // ":::class" styles it: dropped
-      rest = rest.replace(/^:::[\w-]+/, '');
+      // ":::class" styles it: its colour may say a role
+      const takeClass = () => {
+        const c = /^:::([\w-]+)/.exec(rest);
+        if (c) tag(id[0], c[1]), (rest = rest.slice(c[0].length));
+      };
+      takeClass();
       let text: string | undefined;
       let shape: Shape | undefined;
       // A@{ shape: diam, label: "Ok?" }: the newer way to say a node's shape
@@ -384,7 +481,8 @@ function readChain(stmt: string, touch: Touch, edges: NonNullable<DiagramSpec['e
         if (end < 0) continue;
         text = cleanText(quoted ? quoted[1] : inner.slice(0, end));
         shape = s;
-        rest = inner.slice(end + close.length).replace(/^:::[\w-]+/, '');
+        rest = inner.slice(end + close.length);
+        takeClass();
         break;
       }
       touch(id[0], text, shape);
