@@ -95,7 +95,19 @@ export function routeAround(obstacles: Rect[], a: Point, da: Point, padA: number
   const Y = [...ys].sort((p, q) => p - q);
   const W = X.length;
   const key = (i: number, j: number, d: number) => (j * W + i) * 4 + d;
-  const free = (i: number, j: number) => !blocks.some((r) => inside(r, { x: X[i], y: Y[j] }));
+  // (each cell, and each step out of one, is checked against the blocks once: 0 not yet, 1 open, 2 shut)
+  const freeAt = new Uint8Array(W * Y.length);
+  const free = (i: number, j: number) => {
+    const c = j * W + i;
+    if (!freeAt[c]) freeAt[c] = blocks.some((r) => inside(r, { x: X[i], y: Y[j] })) ? 2 : 1;
+    return freeAt[c] === 1;
+  };
+  const stepAt = new Uint8Array(W * Y.length * 4);
+  const step = (i: number, j: number, d: number, p: Point, q: Point) => {
+    const c = (j * W + i) * 4 + d;
+    if (!stepAt[c]) stepAt[c] = blocks.some((r) => crosses(r, p, q)) ? 2 : 1;
+    return stepAt[c] === 1;
+  };
   const si = X.indexOf(s.x);
   const sj = Y.indexOf(s.y);
   const ei = X.indexOf(e.x);
@@ -147,7 +159,7 @@ export function routeAround(obstacles: Rect[], a: Point, da: Point, padA: number
       if (ni < 0 || nj < 0 || ni >= W || nj >= Y.length || !free(ni, nj)) continue;
       const p = { x: X[cur.i], y: Y[cur.j] };
       const q = { x: X[ni], y: Y[nj] };
-      if (blocks.some((r) => crosses(r, p, q))) continue;
+      if (!step(cur.i, cur.j, d, p, q)) continue;
       push(ni, nj, d, cur.g + Math.abs(q.x - p.x) + Math.abs(q.y - p.y) + (d === cur.d ? 0 : BEND), cur.k);
     }
   }
