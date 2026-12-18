@@ -61,6 +61,16 @@ describe('Mermaid flowcharts', () => {
     expect(lintDiagram(b).issues.filter((i) => i.level === 'error')).toEqual([]);
   });
 
+  it('put a node in the subgraph it is listed in, even if it was used before', () => {
+    const spec = specFromMermaid(`flowchart LR
+      a --> b --> c
+      subgraph S [Stage one]
+        a
+        b
+      end`);
+    expect(spec.nodes).toEqual([{ id: 'a', group: 'S' }, { id: 'b', group: 'S' }, { id: 'c' }]);
+  });
+
   it('take the title from front matter', () => {
     expect(specFromMermaid('---\ntitle: "Deploy flow"\n---\nflowchart LR\n a --> b').title).toBe('Deploy flow');
     expect(specFromMermaid('flowchart LR\n a --> b').title).toBeUndefined();

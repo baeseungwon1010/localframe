@@ -33,8 +33,9 @@ export function specFromMermaid(text: string): DiagramSpec {
     const n = nodes.get(id) ?? { id };
     if (text !== undefined) n.text = clip(text, 200);
     if (shape) n.shape = shape;
-    // a node belongs to the subgraph it's first mentioned in
-    if (!nodes.has(id) && open.length) n.group = open[open.length - 1];
+    // a node belongs to the first subgraph it's mentioned in, wherever else it was mentioned first
+    // (listing ids inside a subgraph, after the edges, is a common way to group them)
+    if (!n.group && open.length) n.group = open[open.length - 1];
     nodes.set(id, n);
   };
 
@@ -59,7 +60,7 @@ export function specFromMermaid(text: string): DiagramSpec {
   }
   if (!nodes.size) throw new Error('The flowchart has no nodes.');
 
-  // a subgraph's members are only the nodes first met inside it; empty subgraphs are dropped
+  // empty subgraphs are dropped
   const used = new Set([...nodes.values()].map((n) => n.group).filter(Boolean));
   return {
     ...(title ? { title: clip(title, 120) } : {}),
