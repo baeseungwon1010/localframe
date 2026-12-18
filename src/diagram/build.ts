@@ -397,6 +397,16 @@ export function buildDiagram(input: unknown): Built {
       list.forEach((x, k) => spread.set(x.key, Math.round(((k + 1) / (list.length + 1)) * 1000) / 1000));
     }
   }
+  // the groups' titles aren't in yet, but edges go round them all the same: a stand-in for each
+  // while they're routed (words aren't something to route round in the app)
+  // (from just outside the frame's side, so a way past runs clear of the frame, not along it)
+  const standIns = behind.flatMap((t, k) => {
+    if (t.type !== 'TEXT') return [];
+    const frame = behind[k - 1];
+    const x = frame.x - 8;
+    return [createNode(doc, 'RECTANGLE', null, { x, y: t.y - 4, width: t.x + t.width + 4 - x, height: t.height + 8 })];
+  });
+  for (const r of standIns) doc.set(r);
   d.edges.forEach((e, i) => {
     const a = doc.get(nodeIds.get(e.from)!)!;
     const b = doc.get(nodeIds.get(e.to)!)!;
@@ -422,6 +432,7 @@ export function buildDiagram(input: unknown): Built {
     doc.set(settleLine(doc, line));
     edgeIds.push(line.id);
   });
+  for (const r of standIns) doc.remove(r.id);
   for (const n of behind) doc.set(n);
 
   // words on edges go where they hide nothing and nothing hides them. Where several edges leave (or

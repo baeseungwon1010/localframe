@@ -229,3 +229,18 @@ describe('a decision', () => {
     expect(lintDiagram(b).issues.filter((i) => i.level !== 'info')).toEqual([]);
   });
 });
+
+describe('group titles', () => {
+  it('are not drawn over by an edge passing the group', () => {
+    const b = buildDiagram({
+      direction: 'right',
+      groups: [
+        { id: 'app', title: 'Your app', nodes: ['server'] },
+        { id: 'prov', title: 'Provider', nodes: ['auth', 'api'] },
+      ],
+      nodes: ['browser', 'server', 'auth', 'api'],
+      edges: ['browser <-> auth: login / redirect', 'browser -> server: code', 'server <-> auth: secret / token', 'server <-> api: token / data'],
+    });
+    expect(lintDiagram(b).issues.map((i) => i.code)).not.toContain('edge-over-title');
+  });
+});
