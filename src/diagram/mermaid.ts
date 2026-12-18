@@ -73,6 +73,7 @@ export function specFromMermaid(text: string): DiagramSpec {
     if (!members.length) continue;
     let used = false;
     for (const e of edges) {
+      if (typeof e === 'string') continue;
       if (e.to === g.id) (e.to = members[0].id), (used = true);
       if (e.from === g.id) (e.from = members[members.length - 1].id), (used = true);
     }
