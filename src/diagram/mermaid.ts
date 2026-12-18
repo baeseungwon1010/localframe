@@ -15,7 +15,7 @@ const HEADER = /^(?:flowchart|graph)(?:\s+(TB|TD|BT|LR|RL))?\s*;?\s*$/i;
 /** Whether text looks like a Mermaid chart we read (its first real line is the header). */
 export function isMermaid(text: string): boolean {
   const first = meaningfulLines(text)[0];
-  return !!first && [HEADER, STATE_HEADER, ER_HEADER, CLASS_HEADER].some((h) => h.test(first));
+  return !!first && [HEADER, STATE_HEADER, ER_HEADER, CLASS_HEADER, MINDMAP_HEADER].some((h) => h.test(first));
 }
 
 /** The spec a Mermaid chart says. Throws an Error naming the line it can't read. */
@@ -26,8 +26,9 @@ export function specFromMermaid(text: string): DiagramSpec {
   if (STATE_HEADER.test(lines[0] ?? '')) return specFromMermaidState(lines, title);
   if (ER_HEADER.test(lines[0] ?? '')) return specFromMermaidER(lines, title);
   if (CLASS_HEADER.test(lines[0] ?? '')) return specFromMermaidClass(lines, title);
+  if (MINDMAP_HEADER.test(lines[0] ?? '')) return specFromMermaidMindmap(text, title);
   const head = HEADER.exec(lines[0] ?? '');
-  if (!head) throw new Error('Not a Mermaid flowchart: it should start with "flowchart TD" or "flowchart LR" (or "stateDiagram-v2", "erDiagram", "classDiagram").');
+  if (!head) throw new Error('Not a Mermaid flowchart: it should start with "flowchart TD" or "flowchart LR" (or "stateDiagram-v2", "erDiagram", "classDiagram", "mindmap").');
   const dir = (head[1] ?? 'TD').toUpperCase();
 
   const nodes = new Map<string, MNode>();
@@ -602,6 +603,49 @@ function specFromMermaidClass(lines: string[], title: string | undefined): Diagr
     }),
     edges,
     ...(used.size ? { groups: groups.filter((g) => used.has(g.id)) } : {}),
+  };
+}
+
+const MINDMAP_HEADER = /^mindmap\s*;?\s*$/i;
+
+/**
+ * A Mermaid mind map: each line a topic, under the one above it that's indented less, joined to it
+ * by a plain line; the root drawn as a pill, a ((circle)) as an ellipse, a {{hexagon}} or a
+ * )cloud( as a box. Read left to right.
+ */
+function specFromMermaidMindmap(text: string, title: string | undefined): DiagramSpec {
+  let body = text.replace(/\r/g, '');
+  const fm = /^\s*---\n[\s\S]*?\n---\n/.exec(body);
+  if (fm) body = body.slice(fm[0].length);
+  const raw = body.split('\n').map((l) => l.replace(/%%.*$/, '')).filter((l) => l.trim());
+  const nodes: { id: string; text: string; shape?: Shape }[] = [];
+  const edges: NonNullable<DiagramSpec['edges']> = [];
+  const stack: { indent: number; id: string }[] = [];
+  const used = new Set<string>();
+  for (const line of raw.slice(1)) {
+    const indent = line.length - line.trimStart().length;
+    let t = line.trim();
+    if (/^::icon\(/.test(t) || /^:::/.test(t)) continue;
+    t = t.replace(/:::[\w-]+(\s+[\w-]+)*$/, '').trim();
+    // id(shape text), or just the text
+    const m = /^([\p{L}\p{N}_-]*)\s*(\(\(|\)\)|\(|\[|\{\{|\))(.*?)(\)\)|\(\(|\)|\]|\}\}|\()$/u.exec(t);
+    const [id0, open, words] = m ? [m[1], m[2], m[3]] : ['', '', t];
+    const shape: Shape | undefined = open === '((' ? 'ellipse' : open === '(' ? 'pill' : undefined;
+    let id = clip(id0 || cleanText(words).replace(/\s+/g, '_').slice(0, 40) || `topic${nodes.length + 1}`, 80);
+    for (let k = 2; used.has(id); k++) id = `${id0 || 'topic'}_${k}`;
+    used.add(id);
+    while (stack.length && stack[stack.length - 1].indent >= indent) stack.pop();
+    const parent = stack[stack.length - 1];
+    nodes.push({ id, text: clip(cleanText(words.replace(/^["`]|["`]$/g, '')), 200), ...(shape ? { shape } : !parent ? { shape: 'pill' as const } : {}) });
+    if (parent) edges.push({ from: parent.id, to: id, arrow: 'none' });
+    stack.push({ indent, id });
+  }
+  if (!nodes.length) throw new Error('The mind map has no topics.');
+  return {
+    ...(title ? { title: clip(title, 120) } : {}),
+    direction: 'right',
+    nodes: nodes.map((n) => ({ id: n.id, ...(n.text && n.text !== n.id ? { text: n.text } : {}), ...(n.shape ? { shape: n.shape } : {}) })),
+    edges,
   };
 }
 

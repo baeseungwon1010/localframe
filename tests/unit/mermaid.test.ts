@@ -269,3 +269,32 @@ describe('Mermaid class diagrams', () => {
     expect(() => buildDiagram(spec)).not.toThrow();
   });
 });
+
+describe('Mermaid mind maps', () => {
+  const src = `mindmap
+  root((Launch))
+    Product
+      Pricing
+    Marketing
+      Blog post
+      Blog post`;
+  it('reads each topic under the one it is indented under, joined by plain lines', () => {
+    expect(isMermaid(src)).toBe(true);
+    const spec = specFromMermaid(src);
+    const nodes = spec.nodes.map((n) => (typeof n === 'string' ? { id: n, text: undefined, shape: undefined } : n));
+    expect(nodes[0]).toMatchObject({ id: 'root', text: 'Launch', shape: 'ellipse' });
+    // (the same words twice are two topics)
+    expect(nodes.map((n) => n.id)).toEqual(['root', 'Product', 'Pricing', 'Marketing', 'Blog_post', 'topic_2']);
+    expect(spec.edges).toEqual([
+      { from: 'root', to: 'Product', arrow: 'none' },
+      { from: 'Product', to: 'Pricing', arrow: 'none' },
+      { from: 'root', to: 'Marketing', arrow: 'none' },
+      { from: 'Marketing', to: 'Blog_post', arrow: 'none' },
+      { from: 'Marketing', to: 'topic_2', arrow: 'none' },
+    ]);
+    const b = buildDiagram(spec);
+    // (a tree, left to right: a layer for each depth)
+    const xs = new Set([...b.ids.nodes.values()].map((id) => Math.round(b.doc.worldBounds(id).x)));
+    expect(xs.size).toBe(3);
+  });
+});
