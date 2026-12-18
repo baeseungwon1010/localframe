@@ -582,3 +582,17 @@ describe('a spec with mistakes', () => {
     expect(problems({ nodes: ['a', 'b'], edges: [{ source: 'a', to: 'b' }] })).toContain('did you mean "from"?');
   });
 });
+
+describe('groups that follow one another', () => {
+  it("take steps of their own, a dashed edge back to an earlier group drawn as a way back", () => {
+    const spec = JSON.parse(readFileSync(join(__dirname, '../fixtures/diagrams/i-events.json'), 'utf8'));
+    const b = buildDiagram(spec);
+    const codes = lintDiagram(b).issues.map((i) => i.code);
+    expect(codes).not.toContain('group-overlap');
+    expect(codes).not.toContain('box-in-group');
+    // (one row of stages, not a staircase of frames)
+    const box = (id: string) => b.doc.worldBounds(b.ids.nodes.get(id)!);
+    expect(box('dlq').x).toBeLessThan(box('clean').x);
+    expect(box('lake').x).toBeGreaterThan(box('agg').x);
+  });
+});

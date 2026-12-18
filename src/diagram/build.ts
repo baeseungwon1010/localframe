@@ -131,20 +131,52 @@ function layers(d: Diagram): { layer: Map<string, number>; back: Set<number> } {
       if (reaches(to, n.id)) back.add(i);
       else ahead.get(n.id)!.push(to);
     }
-  // longest path from the starts
-  const layer = new Map(d.nodes.map((n) => [n.id, 0]));
-  const forward = d.edges.flatMap((e, i) => (!ordering(e) ? [] : [back.has(i) ? { from: e.to, to: e.from } : e]));
-  for (let pass = 0; pass < d.nodes.length; pass++) {
-    let changed = false;
-    for (const e of forward) {
-      const next = layer.get(e.from)! + 1;
-      if (next > layer.get(e.to)!) {
-        layer.set(e.to, next);
-        changed = true;
-      }
+  // groups one after another in the flow: one group leads into another (and nothing solid comes
+  // back) takes its steps before the other's, so their frames don't share steps and stack up
+  // across the flow. A dashed edge back (to a dead-letter store, say) is drawn as a way back.
+  const pathOfNode = new Map(d.nodes.map((n) => [n.id, groupPath(d, n.group)]));
+  const inGroup = (id: string, g: string) => pathOfNode.get(id)!.includes(g);
+  const after: [string, string][] = []; // [earlier, later]
+  const bandBack = new Set<number>();
+  for (const a of d.groups)
+    for (const b of d.groups) {
+      if (a.id >= b.id || groupPath(d, a.id).includes(b.id) || groupPath(d, b.id).includes(a.id)) continue;
+      const cross = (x: string, y: string) =>
+        d.edges.flatMap((e, i) => (ordering(e) && !back.has(i) && inGroup(e.from, x) && !inGroup(e.from, y) && inGroup(e.to, y) && !inGroup(e.to, x) ? [i] : []));
+      const [ab, ba] = [cross(a.id, b.id), cross(b.id, a.id)];
+      const solid = (is: number[]) => is.filter((i) => !d.edges[i].dashed);
+      if (solid(ab).length && !solid(ba).length) after.push([a.id, b.id]), ba.forEach((i) => bandBack.add(i));
+      else if (solid(ba).length && !solid(ab).length) after.push([b.id, a.id]), ab.forEach((i) => bandBack.add(i));
     }
-    if (!changed) break;
-  }
+  // longest path from the starts (keeping groups in their order, where that can be done)
+  const layer = new Map(d.nodes.map((n) => [n.id, 0]));
+  const orient = (turned: Set<number>) => d.edges.flatMap((e, i) => (!ordering(e) ? [] : [turned.has(i) ? { from: e.to, to: e.from } : e]));
+  let forward = orient(new Set([...back, ...bandBack]));
+  const members = new Map(d.groups.map((g) => [g.id, d.nodes.filter((n) => inGroup(n.id, g.id)).map((n) => n.id)]));
+  let bands = after;
+  // every edge one step on at least, and a later group's boxes past the earlier one's; false if it
+  // doesn't settle (the groups' order and the edges disagree)
+  const settle = () => {
+    for (let pass = 0; pass <= d.nodes.length * 2; pass++) {
+      let changed = false;
+      for (const e of forward) {
+        const next = layer.get(e.from)! + 1;
+        if (next > layer.get(e.to)!) layer.set(e.to, next), (changed = true);
+      }
+      for (const [x, y] of bands) {
+        const next = Math.max(...members.get(x)!.map((id) => layer.get(id)!)) + 1;
+        for (const id of members.get(y)!) if (next > layer.get(id)!) layer.set(id, next), (changed = true);
+      }
+      if (!changed) return true;
+    }
+    return false;
+  };
+  if (!settle()) {
+    bands = [];
+    forward = orient(back);
+    for (const n of d.nodes) layer.set(n.id, 0);
+    settle();
+  } else for (const i of bandBack) back.add(i);
   // a box where a flow starts sits just before what it leads to, not back at the very start: a
   // client of the serving side belongs next to it, not beside the first step of the whole flow
   for (let pass = 0; pass < d.nodes.length; pass++) {
@@ -161,6 +193,7 @@ function layers(d: Diagram): { layer: Map<string, number>; back: Set<number> } {
     }
     if (!changed) break;
   }
+  if (bands.length) settle();
   // a box tied on only by plain lines (or a store, by its two-way edge) sits beside what it's tied
   // to, not up at the start
   const ordered = new Set(forward.flatMap((e) => [e.from, e.to]));

@@ -1,0 +1,43 @@
+{
+  "title": "Event pipeline",
+  "direction": "right",
+  "nodes": [
+    { "id": "web", "text": "Web app", "group": "src" },
+    { "id": "mobile", "text": "Mobile app", "group": "src" },
+    { "id": "pos", "text": "Store POS", "group": "src" },
+    { "id": "gw", "text": "Ingest gateway", "group": "ingest" },
+    { "id": "kafka", "text": "Event stream", "shape": "cylinder", "group": "ingest" },
+    { "id": "dlq", "text": "Dead letters", "shape": "cylinder", "group": "ingest", "role": "muted" },
+    { "id": "clean", "text": "Clean & dedupe", "group": "proc" },
+    { "id": "enrich", "text": "Enrich with user data", "group": "proc" },
+    { "id": "agg", "text": "Hourly rollups", "group": "proc" },
+    { "id": "lake", "text": "Data lake", "shape": "cylinder", "group": "store" },
+    { "id": "wh", "text": "Warehouse", "shape": "cylinder", "group": "store" },
+    { "id": "dash", "text": "Dashboards", "group": "use" },
+    { "id": "ml", "text": "Churn model", "group": "use" },
+    { "id": "alerts", "text": "Alerts", "group": "use", "role": "warning" }
+  ],
+  "groups": [
+    { "id": "src", "title": "Sources" },
+    { "id": "ingest", "title": "Ingest" },
+    { "id": "proc", "title": "Processing" },
+    { "id": "store", "title": "Storage" },
+    { "id": "use", "title": "Consumers" }
+  ],
+  "edges": [
+    "web -> gw", "mobile -> gw", "pos -> gw",
+    "gw -> kafka",
+    "gw --> dlq: rejected",
+    "kafka -> clean",
+    "clean -> enrich",
+    "clean --> dlq: malformed",
+    "enrich -> lake",
+    "enrich -> agg",
+    "agg -> wh",
+    "lake -> ml",
+    "wh -> dash",
+    "wh -> ml",
+    "agg -> alerts: spikes",
+    "ml --> enrich: scores"
+  ]
+}
