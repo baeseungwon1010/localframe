@@ -260,8 +260,8 @@ describe('Mermaid class diagrams', () => {
     expect(nodes.find((n) => n.id === 'Circle')!.note).toBe('+float radius');
     expect(nodes.find((n) => n.id === 'Keeper')!.group).toBe('Zoo');
     expect(spec.edges).toEqual([
-      { from: 'Circle', to: 'Shape', label: 'implements', style: 'dashed' },
-      { from: 'Duck', to: 'Animal', label: 'extends' },
+      { from: 'Shape', to: 'Circle', arrow: 'start', label: 'implements', style: 'dashed' },
+      { from: 'Animal', to: 'Duck', arrow: 'start', label: 'extends' },
       { from: 'Order', to: 'LineItem', label: 'has (1 to 1..*)' },
       { from: 'Order', to: 'Receipt', label: 'uses', style: 'dashed' },
       { from: 'Customer', to: 'Order', label: 'places' },

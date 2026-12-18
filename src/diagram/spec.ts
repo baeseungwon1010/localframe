@@ -36,7 +36,7 @@ const EdgeSpec = z.union([
       to: text(80),
       label: z.string().trim().max(80).optional(),
       style: z.enum(['solid', 'dashed']).optional(),
-      arrow: z.enum(['end', 'both', 'none']).optional(),
+      arrow: z.enum(['end', 'start', 'both', 'none']).optional(),
     })
     .strict(),
 ]);
@@ -69,7 +69,7 @@ export type Shape = (typeof SHAPES)[number];
 export type Role = (typeof ROLES)[number];
 
 export type SpecNode = { id: string; text: string; note?: string; shape: Shape; role: Role; group?: string };
-export type SpecEdge = { from: string; to: string; label?: string; dashed: boolean; arrow: 'end' | 'both' | 'none' };
+export type SpecEdge = { from: string; to: string; label?: string; dashed: boolean; arrow: 'end' | 'start' | 'both' | 'none' };
 export type SpecGroup = { id: string; title?: string; role: Role; in?: string };
 export type Diagram = {
   title?: string;

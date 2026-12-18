@@ -898,3 +898,13 @@ describe('an edge squeezed along a box', () => {
     expect(lintDiagram(b).issues.filter((i) => i.code === 'edge-along-box')).toEqual([]);
   });
 });
+
+describe('an arrowhead at the start', () => {
+  it('lays the boxes out from `from` to `to`, the head on `from`', () => {
+    const b = buildDiagram({ direction: 'down', nodes: ['Animal', 'Duck'], edges: [{ from: 'Animal', to: 'Duck', arrow: 'start' }] });
+    const [animal, duck] = ['Animal', 'Duck'].map((id) => b.doc.worldBounds(b.ids.nodes.get(id)!));
+    expect(animal.y).toBeLessThan(duck.y);
+    const line = [...b.doc.all()].find((n) => n.type === 'LINE')!;
+    expect([line.arrowStart, line.arrowEnd]).toEqual([true, false]);
+  });
+});

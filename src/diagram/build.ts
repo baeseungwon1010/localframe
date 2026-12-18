@@ -97,7 +97,7 @@ function layers(d: Diagram, strictBands = false): { layer: Map<string, number>; 
         const ps = [...partners(n.id)];
         // (a store in a group of its own belongs with that group, not beside its user)
         const user = d.nodes.find((o) => o.id === ps[0]);
-        return n.shape === 'cylinder' && ps.length === 1 && (!n.group || n.group === user?.group) && d.edges.every((e) => (e.from !== n.id && e.to !== n.id) || e.arrow !== 'end');
+        return n.shape === 'cylinder' && ps.length === 1 && (!n.group || n.group === user?.group) && d.edges.every((e) => (e.from !== n.id && e.to !== n.id) || e.arrow === 'both' || e.arrow === 'none');
       })
       .map((n) => n.id),
   );
@@ -1034,8 +1034,8 @@ export function buildWith(input: unknown, roundSkips: boolean, keepStraight = tr
         const k = `${node}:${side}`;
         ends.set(k, [...(ends.get(k) ?? []), { key: `${i}:${end}`, other, otherSide, head }]);
       };
-      add(e.to, sides[i][1], 'b', e.from, sides[i][0], e.arrow !== 'none');
-      add(e.from, sides[i][0], 'a', e.to, sides[i][1], e.arrow === 'both');
+      add(e.to, sides[i][1], 'b', e.from, sides[i][0], e.arrow === 'end' || e.arrow === 'both');
+      add(e.from, sides[i][0], 'a', e.to, sides[i][1], e.arrow === 'start' || e.arrow === 'both');
     });
     // where the other end of each comes from, across the flow: the point it leaves by (a decision's
     // side point, say), not just the middle of its box, so ends from one box don't swap over
@@ -1260,8 +1260,8 @@ export function buildWith(input: unknown, roundSkips: boolean, keepStraight = tr
       strokes: [solid(CONNECTOR_COLOR)],
       strokeWeight: 2,
       strokeDash: e.dashed ? [6, 4] : [],
-      arrowStart: e.arrow === 'both',
-      arrowEnd: e.arrow !== 'none',
+      arrowStart: e.arrow === 'start' || e.arrow === 'both',
+      arrowEnd: e.arrow === 'end' || e.arrow === 'both',
       elbow: true,
       ...(lanes.has(i) ? { elbowAt: lanes.get(i) } : {}),
       startBind: { nodeId: a.id, anchor: sa, ...(atA !== undefined ? { at: atA } : {}) },

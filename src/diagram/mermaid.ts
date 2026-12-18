@@ -581,7 +581,13 @@ function specFromMermaidClass(lines: string[], title: string | undefined): Diagr
       const words = own || link.word;
       const counts = many[0] && many[1] ? `${many[0]} to ${many[1]}` : '';
       const label = clip(words && counts ? `${words} (${counts})` : words || counts, 80);
-      edges.push({ from: from.id, to: to.id, ...(label ? { label } : {}), ...(link.dashed ? { style: 'dashed' as const } : {}), ...(link.arrow ? { arrow: link.arrow } : {}) });
+      // (a parent class stands above what extends it: the line runs from it, the arrowhead on it)
+      const up = link.word === 'extends' || link.word === 'implements';
+      edges.push({
+        ...(up ? { from: to.id, to: from.id, arrow: 'start' as const } : { from: from.id, to: to.id, ...(link.arrow ? { arrow: link.arrow } : {}) }),
+        ...(label ? { label } : {}),
+        ...(link.dashed ? { style: 'dashed' as const } : {}),
+      });
       continue;
     }
     // A : +member()
