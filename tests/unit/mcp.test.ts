@@ -46,6 +46,15 @@ describe('the MCP server', () => {
       expect(saved.result.structuredContent.files).toEqual([`${path}.localframe.json`]);
       expect(ExportedFileSchema.safeParse(JSON.parse(readFileSync(`${path}.localframe.json`, 'utf8'))).success).toBe(true);
 
+      // a Mermaid flowchart instead of a spec
+      const fromChart = join(mkdtempSync(join(tmpdir(), 'lf-mcp-')), 'chart');
+      const chart = await s.call('tools/call', { name: 'diagram_save', arguments: { mermaid: 'flowchart LR\n  a[Ask] -->|then| b{Ok?}', path: fromChart, picture: false } });
+      expect(chart.result.isError).toBeFalsy();
+      const file = JSON.parse(readFileSync(`${fromChart}.localframe.json`, 'utf8'));
+      expect(JSON.stringify(file)).toContain('Ok?');
+      const neither = await s.call('tools/call', { name: 'diagram_save', arguments: { picture: false } });
+      expect(neither.result.content[0].text).toMatch(/Give a spec/);
+
       expect((await s.call('no/such/method')).error.code).toBe(-32601);
     } finally {
       s.close();

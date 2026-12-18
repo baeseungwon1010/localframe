@@ -273,7 +273,7 @@ never reaches a server), and a spec pasted on the file list or imported as a `.j
 board. So does a Mermaid flowchart, pasted or imported as a `.mmd`: an existing chart, redrawn. The site publishes the guide as `llms.txt`, so an AI in a chat can write such a link.
 
 **For AI apps (MCP).** `scripts/mcp.ts` is an MCP server with three tools: `diagram_guide` (the
-guide), `diagram_render` (a spec in; a picture at reading size, the lint and a link out) and
+guide), `diagram_render` (a spec, or a Mermaid flowchart, in; a picture at reading size, the lint and a link out) and
 `diagram_save` (writes the `.localframe.json` and a PNG). It runs on your machine and sends nothing
 anywhere. Claude Code picks it up from `.mcp.json` when opened in this repository. Pictures need a
 Chromium: Playwright's, or Chrome or Edge on the machine.

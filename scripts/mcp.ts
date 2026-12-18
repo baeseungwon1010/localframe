@@ -18,6 +18,7 @@ import { z } from 'zod';
 import { ExportedFileSchema, validateTree } from '../shared/schema.ts';
 import type { Built } from '../src/diagram/build.ts';
 import { type Issue, lintDiagram } from '../src/diagram/lint.ts';
+import { specFromMermaid } from '../src/diagram/mermaid.ts';
 import { DiagramSpecSchema } from '../src/diagram/spec.ts';
 import { Renderer, diagramSvg, findFonts } from './diagramRender.ts';
 
@@ -40,6 +41,11 @@ const log = (...a: unknown[]) => console.error('[localframe]', ...a);
 // ------------------------------------------------------------------ the tools
 
 const specSchema = z.toJSONSchema(DiagramSpecSchema);
+const mermaidSchema = {
+  type: 'string',
+  description:
+    'Instead of a spec: a Mermaid flowchart ("flowchart TD" / "graph LR"), read as the spec it says. For a chart that already exists; a spec says more (roles, notes).',
+};
 delete (specSchema as { $schema?: string }).$schema;
 
 const TOOLS = [
@@ -56,7 +62,7 @@ const TOOLS = [
     title: 'Draw a diagram',
     description:
       "Draws a diagram from a spec (boxes, what leads to what, groups; see diagram_guide) and returns a picture of it at the size a reader sees it, the problems found (lint) with what to change, and a link that opens it in localframe. Nothing is saved. Look at the picture, fix the spec, and draw it again until there's nothing left to fix.",
-    inputSchema: { type: 'object', properties: { spec: specSchema }, required: ['spec'], additionalProperties: false },
+    inputSchema: { type: 'object', properties: { spec: specSchema, mermaid: mermaidSchema }, additionalProperties: false },
     annotations: { readOnlyHint: true, openWorldHint: false },
   },
   {
@@ -68,10 +74,10 @@ const TOOLS = [
       type: 'object',
       properties: {
         spec: specSchema,
+        mermaid: mermaidSchema,
         path: { type: 'string', description: 'Where to write it: an absolute path ending in .localframe.json (added if left out).' },
         picture: { type: 'boolean', description: 'Also write a PNG next to it (default true).' },
       },
-      required: ['spec'],
       additionalProperties: false,
     },
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
@@ -81,8 +87,12 @@ const TOOLS = [
 type Content = { type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string };
 type ToolResult = { content: Content[]; structuredContent?: Record<string, unknown>; isError?: boolean };
 
-/** Some clients send the spec as a JSON string. */
-const specArg = (args: Record<string, unknown>) => (typeof args.spec === 'string' ? JSON.parse(args.spec) : args.spec);
+/** The spec to draw: given (some clients send it as a JSON string), or read from a Mermaid flowchart. */
+function specArg(args: Record<string, unknown>): unknown {
+  if (args.spec !== undefined) return typeof args.spec === 'string' ? JSON.parse(args.spec) : args.spec;
+  if (typeof args.mermaid === 'string') return specFromMermaid(args.mermaid);
+  throw new Error('Give a spec (or a Mermaid flowchart as mermaid).');
+}
 
 async function build(spec: unknown): Promise<Built> {
   const built = await renderer.build(spec);
