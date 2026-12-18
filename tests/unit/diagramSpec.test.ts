@@ -876,3 +876,10 @@ describe('a stub whose turn is its last bend', () => {
     }
   });
 });
+
+describe('runs on one line in a crowded gap', () => {
+  it('are set apart however many other pairs come first', () => {
+    const b = buildDiagram(JSON.parse(readFileSync(join(__dirname, '../fixtures/fuzz-crowded-gap.json'), 'utf8')));
+    expect(lintDiagram(b).issues.filter((i) => i.code === 'shared-run')).toEqual([]);
+  });
+});

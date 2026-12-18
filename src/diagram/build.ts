@@ -1576,11 +1576,14 @@ export function buildWith(input: unknown, roundSkips: boolean, keepStraight = tr
     const CLOSE = 8;
     const GAP = 16;
     const near = (r: Run, o: Run) => r.upright === o.upright && Math.abs(r.at - o.at) < CLOSE && Math.min(r.hi, o.hi) - Math.max(r.lo, o.lo) >= 16;
-    for (let pass = 0; pass < 3; pass++) {
+    // (one pair a pass, as many passes as there are edges: a crowded diagram has many. A run
+    // moves twice at most, so two can't push each other back and forth)
+    const moves = new Map<number, number>();
+    for (let pass = 0; pass < d.edges.length; pass++) {
       const all = d.edges.flatMap((_, i) => runsOf(i));
       let changed = false;
       for (const r of all) {
-        if (!r.inner) continue;
+        if (!r.inner || (moves.get(r.edge) ?? 0) >= 2) continue;
         // (a trunk is shared only by edges drawn alike: a dashed one on a solid one disappears)
         const trunk = (x: Run) =>
           (d.edges[x.edge].from === d.edges[r.edge].from || (d.edges[x.edge].to === d.edges[r.edge].to && toPoint.has(d.edges[r.edge].to))) &&
@@ -1615,6 +1618,7 @@ export function buildWith(input: unknown, roundSkips: boolean, keepStraight = tr
         }
         const inv = invert(m);
         doc.set({ ...line, route: pts.slice(1, -1).map((w) => { const l = apply(inv, w); return { x: Math.round(l.x * 100) / 100, y: Math.round(l.y * 100) / 100 }; }) });
+        moves.set(r.edge, (moves.get(r.edge) ?? 0) + 1);
         changed = true;
         break;
       }
