@@ -1,0 +1,63 @@
+{
+ "title": "Shop platform",
+ "subtitle": "How a request flows through the services",
+ "direction": "down",
+ "groups": [
+  {
+   "id": "core",
+   "title": "Core",
+   "nodes": [
+    "auth",
+    "orders",
+    "catalog"
+   ]
+  },
+  {
+   "id": "data",
+   "title": "Data",
+   "nodes": [
+    "users",
+    "db"
+   ]
+  }
+ ],
+ "nodes": [
+  {
+   "id": "client",
+   "text": "Client",
+   "shape": "pill"
+  },
+  {
+   "id": "gw",
+   "text": "API gateway",
+   "role": "primary",
+   "note": "Routing, rate limits"
+  },
+  "auth: Auth service",
+  "orders: Order service",
+  "catalog: Catalog service",
+  {
+   "id": "pay",
+   "text": "Stripe",
+   "role": "external",
+   "note": "Payment provider"
+  },
+  "users: User service",
+  {
+   "id": "db",
+   "text": "PostgreSQL",
+   "shape": "cylinder"
+  }
+ ],
+ "edges": [
+  "client <-> gw: request / response",
+  "gw <-> auth: verify token / claims",
+  "gw <-> orders",
+  "gw <-> catalog",
+  "auth <-> users: lookup / user",
+  "orders <-> db: SQL",
+  "catalog <-> db",
+  "users <-> db",
+  "orders <-> pay: charge / receipt"
+ ]
+}

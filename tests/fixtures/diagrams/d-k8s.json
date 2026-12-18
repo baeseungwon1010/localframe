@@ -1,0 +1,84 @@
+{
+ "title": "Kubernetes request path",
+ "subtitle": "How one HTTPS request reaches a pod and its data",
+ "direction": "down",
+ "groups": [
+  {
+   "id": "edge",
+   "title": "Edge",
+   "nodes": [
+    "lb",
+    "ingress"
+   ]
+  },
+  {
+   "id": "cluster",
+   "title": "Cluster",
+   "nodes": [
+    "svc",
+    "pod1",
+    "pod2",
+    "sidecar"
+   ]
+  },
+  {
+   "id": "data",
+   "title": "Data",
+   "nodes": [
+    "cache",
+    "db"
+   ]
+  }
+ ],
+ "nodes": [
+  {
+   "id": "user",
+   "text": "Browser",
+   "role": "external"
+  },
+  {
+   "id": "lb",
+   "text": "Cloud load balancer",
+   "note": "TLS termination"
+  },
+  "ingress: Ingress controller",
+  "svc: Service (ClusterIP)",
+  {
+   "id": "sidecar",
+   "text": "Envoy sidecar",
+   "role": "muted"
+  },
+  {
+   "id": "pod1",
+   "text": "API pod A",
+   "role": "primary"
+  },
+  {
+   "id": "pod2",
+   "text": "API pod B",
+   "role": "primary"
+  },
+  {
+   "id": "cache",
+   "text": "Redis",
+   "shape": "cylinder"
+  },
+  {
+   "id": "db",
+   "text": "Postgres",
+   "shape": "cylinder"
+  }
+ ],
+ "edges": [
+  "user <-> lb: request / response",
+  "lb -> ingress",
+  "ingress -> svc: route by host",
+  "svc -> pod1",
+  "svc -> pod2",
+  "pod1 -- sidecar",
+  "pod2 <-> cache",
+  "pod1 <-> cache: get / hit",
+  "pod1 -> db: on miss",
+  "pod2 -> db"
+ ]
+}

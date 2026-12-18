@@ -1,0 +1,38 @@
+{
+ "title": "Order states",
+ "subtitle": "주문 상태 전이 (order lifecycle)",
+ "direction": "right",
+ "nodes": [
+  "created: Created",
+  "paid: Paid",
+  {
+   "id": "cancelled",
+   "text": "Cancelled",
+   "role": "danger"
+  },
+  "shipped: Shipped",
+  {
+   "id": "delivered",
+   "text": "Delivered",
+   "role": "ok"
+  },
+  {
+   "id": "refunded",
+   "text": "Refunded",
+   "role": "warning"
+  }
+ ],
+ "edges": [
+  "created -> paid: 결제 payment",
+  "paid -> shipped: 출고 ship",
+  "shipped -> delivered: 배송 완료",
+  "created -> cancelled: 고객 취소",
+  "paid -> cancelled: cancel",
+  "cancelled -> refunded: 환불 refund",
+  "delivered -> refunded: 반품 return",
+  "paid --> created: retry 재시도",
+  "shipped --> paid: 반송 returned",
+  "refunded --> created: 재주문",
+  "shipped <-> delivered: 조회 / tracking"
+ ]
+}

@@ -1,0 +1,77 @@
+{
+ "title": "고객 문의 분류",
+ "subtitle": "티켓이 들어와서 닫힐 때까지",
+ "direction": "down",
+ "groups": [
+  {
+   "id": "l1",
+   "title": "1차 상담",
+   "nodes": [
+    "triage",
+    "faq"
+   ]
+  },
+  {
+   "id": "l2",
+   "title": "2차 기술지원",
+   "nodes": [
+    "repro",
+    "bug",
+    "jira"
+   ]
+  }
+ ],
+ "nodes": [
+  {
+   "id": "in",
+   "text": "문의 접수",
+   "note": "이메일, 채팅, 전화",
+   "shape": "pill"
+  },
+  {
+   "id": "triage",
+   "text": "유형 분류"
+  },
+  {
+   "id": "faq",
+   "text": "FAQ로 해결 가능?",
+   "shape": "diamond"
+  },
+  "answer: 답변 발송",
+  "repro: 재현 시도",
+  {
+   "id": "bug",
+   "text": "버그인가?",
+   "shape": "diamond"
+  },
+  {
+   "id": "jira",
+   "text": "개발팀 이슈 등록",
+   "shape": "document",
+   "role": "external"
+  },
+  {
+   "id": "wait",
+   "text": "고객 응답 대기",
+   "role": "warning"
+  },
+  {
+   "id": "close",
+   "text": "티켓 종료",
+   "role": "ok"
+  }
+ ],
+ "edges": [
+  "in -> triage",
+  "triage -> faq",
+  "faq -> answer: 예",
+  "faq -> repro: 아니오",
+  "repro -> bug",
+  "bug -> jira: 예",
+  "bug -> answer: 아니오, 사용법 문제",
+  "jira --> answer: 수정 배포 후",
+  "answer -> wait",
+  "wait -> close: 해결됨",
+  "wait --> triage: 재문의"
+ ]
+}

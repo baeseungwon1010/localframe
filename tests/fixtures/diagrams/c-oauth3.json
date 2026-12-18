@@ -1,0 +1,54 @@
+{
+ "title": "OAuth 2.0 authorization code flow",
+ "subtitle": "How the app gets a token to call the API for a user",
+ "direction": "right",
+ "groups": [
+  {
+   "id": "app",
+   "title": "Your app",
+   "nodes": [
+    "browser",
+    "server"
+   ]
+  },
+  {
+   "id": "prov",
+   "title": "Provider",
+   "nodes": [
+    "auth",
+    "api"
+   ],
+   "role": "external"
+  }
+ ],
+ "nodes": [
+  {
+   "id": "browser",
+   "text": "Browser",
+   "note": "The user's session"
+  },
+  {
+   "id": "server",
+   "text": "App server",
+   "role": "primary",
+   "note": "Holds the client secret"
+  },
+  {
+   "id": "auth",
+   "text": "Auth server",
+   "note": "Login and consent"
+  },
+  {
+   "id": "api",
+   "text": "Resource API",
+   "shape": "cylinder"
+  }
+ ],
+ "edges": [
+  "browser -> auth: login + consent",
+  "auth --> browser: code",
+  "browser -> server: code",
+  "server <-> auth: code + secret / token",
+  "server <-> api: token / user data"
+ ]
+}

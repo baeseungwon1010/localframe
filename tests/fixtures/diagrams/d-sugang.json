@@ -1,0 +1,96 @@
+{
+ "title": "수강신청 흐름",
+ "subtitle": "학생이 과목을 담고 확정하기까지",
+ "direction": "down",
+ "groups": [
+  {
+   "id": "pre",
+   "title": "사전 준비",
+   "nodes": [
+    "login",
+    "basket"
+   ]
+  },
+  {
+   "id": "reg",
+   "title": "수강신청 기간",
+   "nodes": [
+    "queue",
+    "pick",
+    "seat",
+    "credit",
+    "confirm",
+    "wait"
+   ]
+  },
+  {
+   "id": "after",
+   "title": "정정 기간",
+   "nodes": [
+    "drop"
+   ]
+  }
+ ],
+ "nodes": [
+  {
+   "id": "student",
+   "text": "학생",
+   "shape": "ellipse"
+  },
+  "login: 포털 로그인",
+  {
+   "id": "basket",
+   "text": "장바구니 담기",
+   "note": "최대 24학점"
+  },
+  {
+   "id": "queue",
+   "text": "접속 대기열",
+   "role": "warning"
+  },
+  "pick: 과목 선택",
+  {
+   "id": "seat",
+   "text": "여석 있음?",
+   "shape": "diamond"
+  },
+  {
+   "id": "credit",
+   "text": "학점 초과?",
+   "shape": "diamond"
+  },
+  {
+   "id": "confirm",
+   "text": "신청 확정",
+   "role": "ok"
+  },
+  {
+   "id": "sis",
+   "text": "학사 DB",
+   "shape": "cylinder"
+  },
+  {
+   "id": "wait",
+   "text": "대기 신청",
+   "role": "muted"
+  },
+  {
+   "id": "drop",
+   "text": "과목 취소/변경"
+  }
+ ],
+ "edges": [
+  "student -> login",
+  "login -> basket",
+  "basket -> queue: 신청 시작",
+  "queue -> pick",
+  "pick -> seat",
+  "seat -> credit: 예",
+  "seat -> wait: 아니오",
+  "credit -> confirm: 아니오",
+  "credit --> pick: 예, 다른 과목",
+  "confirm <-> sis: 저장 / 결과",
+  "confirm -> drop",
+  "drop --> pick: 다시 선택"
+ ]
+}

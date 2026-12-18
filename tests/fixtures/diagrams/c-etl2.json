@@ -1,0 +1,127 @@
+{
+ "title": "Warehouse ETL",
+ "subtitle": "Nightly load from four sources to the dashboards",
+ "groups": [
+  {
+   "id": "src",
+   "title": "Sources",
+   "nodes": [
+    "crm",
+    "erp",
+    "web",
+    "ads"
+   ],
+   "role": "external"
+  },
+  {
+   "id": "stg",
+   "title": "Staging",
+   "nodes": [
+    "land",
+    "clean"
+   ]
+  },
+  {
+   "id": "xf",
+   "title": "Transform",
+   "nodes": [
+    "conform",
+    "facts"
+   ]
+  },
+  {
+   "id": "marts",
+   "title": "Marts",
+   "nodes": [
+    "msales",
+    "mfin",
+    "mmkt"
+   ]
+  },
+  {
+   "id": "bi",
+   "title": "Dashboards",
+   "nodes": [
+    "dexec",
+    "dops"
+   ]
+  }
+ ],
+ "nodes": [
+  {
+   "id": "crm",
+   "text": "CRM",
+   "shape": "cylinder"
+  },
+  {
+   "id": "erp",
+   "text": "ERP",
+   "shape": "cylinder"
+  },
+  {
+   "id": "web",
+   "text": "Web"
+  },
+  {
+   "id": "ads",
+   "text": "Ads"
+  },
+  {
+   "id": "land",
+   "text": "Landing",
+   "shape": "cylinder"
+  },
+  {
+   "id": "clean",
+   "text": "Clean"
+  },
+  {
+   "id": "conform",
+   "text": "Conform"
+  },
+  {
+   "id": "facts",
+   "text": "Fact tables",
+   "role": "primary"
+  },
+  {
+   "id": "msales",
+   "text": "Sales",
+   "shape": "cylinder"
+  },
+  {
+   "id": "mfin",
+   "text": "Finance",
+   "shape": "cylinder"
+  },
+  {
+   "id": "mmkt",
+   "text": "Marketing",
+   "shape": "cylinder"
+  },
+  {
+   "id": "dexec",
+   "text": "Exec"
+  },
+  {
+   "id": "dops",
+   "text": "Ops"
+  }
+ ],
+ "edges": [
+  "crm -> land",
+  "erp -> land",
+  "web -> land",
+  "ads -> land",
+  "land -> clean",
+  "clean -> conform",
+  "conform -> facts",
+  "facts -> msales",
+  "facts -> mfin",
+  "facts -> mmkt",
+  "msales -> dexec",
+  "mfin -> dexec",
+  "mmkt -> dops",
+  "msales -> dops"
+ ]
+}

@@ -1,0 +1,93 @@
+{
+ "title": "Card payment with retries",
+ "subtitle": "What the checkout service does after Pay",
+ "direction": "down",
+ "groups": [
+  {
+   "id": "svc",
+   "title": "Checkout service",
+   "nodes": [
+    "order",
+    "idem",
+    "charge"
+   ]
+  },
+  {
+   "id": "psp",
+   "title": "Payment provider",
+   "nodes": [
+    "auth",
+    "bank"
+   ]
+  },
+  {
+   "id": "after",
+   "title": "After the answer",
+   "nodes": [
+    "result",
+    "retry",
+    "ledger"
+   ]
+  }
+ ],
+ "nodes": [
+  {
+   "id": "client",
+   "text": "Mobile app",
+   "role": "external"
+  },
+  "order: Create order",
+  {
+   "id": "idem",
+   "text": "Idempotency key",
+   "shape": "cylinder"
+  },
+  "charge: Charge request",
+  "auth: Authorize",
+  {
+   "id": "bank",
+   "text": "Issuing bank",
+   "role": "external"
+  },
+  {
+   "id": "result",
+   "text": "Result?",
+   "shape": "diamond"
+  },
+  {
+   "id": "retry",
+   "text": "Backoff and retry",
+   "note": "Up to 3 times, same key",
+   "role": "warning"
+  },
+  {
+   "id": "ledger",
+   "text": "Ledger",
+   "shape": "cylinder"
+  },
+  {
+   "id": "receipt",
+   "text": "Receipt",
+   "shape": "document",
+   "role": "ok"
+  },
+  {
+   "id": "declined",
+   "text": "Declined",
+   "role": "danger"
+  }
+ ],
+ "edges": [
+  "client -> order: Pay",
+  "order -> idem",
+  "idem -> charge",
+  "charge -> auth",
+  "auth <-> bank: authorize / code",
+  "auth -> result",
+  "result -> ledger: approved",
+  "result -> retry: timeout",
+  "result -> declined: declined",
+  "retry --> charge: retry",
+  "ledger -> receipt"
+ ]
+}

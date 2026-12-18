@@ -1,0 +1,14 @@
+flowchart LR
+    %% a typical chart someone already has
+    dev[Developer] -->|git push| repo[(GitHub)]
+    subgraph ci [CI pipeline]
+      repo --> build[Build] --> test{Tests pass?}
+      test -->|no| fail[Notify author]
+      test -->|yes| img[Docker image]
+    end
+    subgraph prod [Production]
+      img --> stg[Staging] --> ok{Smoke OK?}
+      ok -- yes --> live([Live])
+      ok -. no .-> rollback[Roll back]
+    end
+    fail -.-> dev

@@ -1,0 +1,65 @@
+{
+ "title": "Platform team",
+ "subtitle": "Who reports to whom, and who pairs on what",
+ "direction": "down",
+ "nodes": [
+  {
+   "id": "lead",
+   "text": "Mina Park",
+   "note": "Engineering lead",
+   "role": "primary"
+  },
+  {
+   "id": "be1",
+   "text": "Jae Kim",
+   "note": "Backend"
+  },
+  {
+   "id": "be2",
+   "text": "Sora Lee",
+   "note": "Backend"
+  },
+  {
+   "id": "fe",
+   "text": "Dan Choi",
+   "note": "Frontend"
+  },
+  {
+   "id": "sre",
+   "text": "Hana Yoon",
+   "note": "SRE / on-call"
+  },
+  {
+   "id": "qa",
+   "text": "Leo Han",
+   "note": "QA"
+  },
+  {
+   "id": "des",
+   "text": "Yuna Seo",
+   "note": "Product design"
+  }
+ ],
+ "edges": [
+  "lead -> be1",
+  "lead -> be2",
+  "lead -> fe",
+  "lead -> sre",
+  "lead -> qa",
+  "lead -> des",
+  {
+   "from": "be1",
+   "to": "sre",
+   "label": "pairs on infra",
+   "style": "dashed",
+   "arrow": "none"
+  },
+  {
+   "from": "fe",
+   "to": "des",
+   "label": "design reviews",
+   "style": "dashed",
+   "arrow": "none"
+  }
+ ]
+}

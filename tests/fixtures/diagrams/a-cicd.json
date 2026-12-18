@@ -1,0 +1,22 @@
+{
+  "title": "CI/CD pipeline",
+  "subtitle": "From a push to production",
+  "direction": "down",
+  "nodes": [
+    { "id": "push", "text": "Push to main", "shape": "pill" },
+    { "id": "checkout", "text": "Checkout & install", "note": "npm ci, cached node_modules" },
+    "lint: Lint & typecheck",
+    { "id": "test", "text": "Unit tests", "note": "Vitest, coverage over 80%" },
+    "build: Build image",
+    { "id": "scan", "text": "Security scan", "role": "muted", "note": "Optional: Trivy, runs nightly" },
+    { "id": "staging", "text": "Deploy to staging" },
+    { "id": "e2e", "text": "E2E tests", "note": "Playwright against staging" },
+    { "id": "approve", "text": "Manual approval", "role": "warning" },
+    { "id": "prod", "text": "Deploy to production", "role": "ok", "note": "Blue/green, auto rollback" }
+  ],
+  "edges": [
+    "push -> checkout", "checkout -> lint", "lint -> test", "test -> build",
+    "build --> scan", "scan --> staging", "build -> staging",
+    "staging -> e2e", "e2e -> approve", "approve -> prod"
+  ]
+}

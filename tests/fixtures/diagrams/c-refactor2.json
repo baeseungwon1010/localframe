@@ -1,0 +1,50 @@
+{
+ "title": "Should I refactor this?",
+ "direction": "down",
+ "nodes": [
+  {
+   "id": "q1",
+   "text": "Is it covered by tests?",
+   "shape": "diamond"
+  },
+  {
+   "id": "q2",
+   "text": "Touching it again soon?",
+   "shape": "diamond"
+  },
+  {
+   "id": "q3",
+   "text": "Is the deadline this week?",
+   "shape": "diamond"
+  },
+  {
+   "id": "tests",
+   "text": "Write tests first",
+   "role": "warning",
+   "note": "Then ask again"
+  },
+  {
+   "id": "leave",
+   "text": "Leave it alone",
+   "role": "ok"
+  },
+  {
+   "id": "later",
+   "text": "Ticket it for later",
+   "role": "warning"
+  },
+  {
+   "id": "go",
+   "text": "Refactor now",
+   "role": "ok"
+  }
+ ],
+ "edges": [
+  "q1 -> q2: yes",
+  "q1 -> tests: no",
+  "q2 -> leave: no",
+  "q2 -> q3: yes",
+  "q3 -> later: yes",
+  "q3 -> go: no"
+ ]
+}

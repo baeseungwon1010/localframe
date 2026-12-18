@@ -1,0 +1,72 @@
+{
+ "title": "Release pipeline",
+ "subtitle": "From a merged PR to production",
+ "direction": "down",
+ "groups": [
+  {
+   "id": "ci",
+   "title": "CI",
+   "nodes": [
+    "build",
+    "test",
+    "scan"
+   ]
+  },
+  {
+   "id": "cd",
+   "title": "Deploy",
+   "nodes": [
+    "stage",
+    "smoke",
+    "canary",
+    "prod"
+   ]
+  }
+ ],
+ "nodes": [
+  "pr: Merged PR",
+  "build: Build image",
+  "test: Unit tests",
+  {
+   "id": "scan",
+   "text": "Security scan",
+   "shape": "diamond"
+  },
+  {
+   "id": "reg",
+   "text": "Image registry",
+   "shape": "cylinder",
+   "role": "external"
+  },
+  "stage: Deploy to staging",
+  {
+   "id": "smoke",
+   "text": "Smoke OK?",
+   "shape": "diamond"
+  },
+  "canary: Canary 5%",
+  {
+   "id": "prod",
+   "text": "Production",
+   "role": "ok"
+  },
+  {
+   "id": "fail",
+   "text": "Notify author",
+   "role": "danger"
+  }
+ ],
+ "edges": [
+  "pr -> build",
+  "build -> test",
+  "test -> scan",
+  "scan -> reg: clean",
+  "scan -> fail: CVE found",
+  "reg -> stage",
+  "stage -> smoke",
+  "smoke -> canary: yes",
+  "smoke -> fail: no",
+  "canary -> prod",
+  "fail --> pr: fix and re-merge"
+ ]
+}

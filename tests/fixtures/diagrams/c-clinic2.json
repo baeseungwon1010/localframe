@@ -1,0 +1,56 @@
+{
+ "title": "외래 진료 절차",
+ "subtitle": "병원 도착부터 귀가까지",
+ "direction": "down",
+ "nodes": [
+  {
+   "id": "reg",
+   "text": "접수",
+   "note": "신분증·보험증 확인",
+   "role": "primary"
+  },
+  {
+   "id": "intake",
+   "text": "문진",
+   "note": "간호사가 증상과 병력 확인"
+  },
+  {
+   "id": "consult",
+   "text": "진료"
+  },
+  {
+   "id": "need",
+   "text": "검사가 필요한가?",
+   "shape": "diamond"
+  },
+  {
+   "id": "rx",
+   "text": "처방"
+  },
+  {
+   "id": "test",
+   "text": "검사",
+   "note": "혈액·영상 검사"
+  },
+  {
+   "id": "pay",
+   "text": "수납"
+  },
+  {
+   "id": "home",
+   "text": "귀가",
+   "role": "ok",
+   "shape": "pill"
+  }
+ ],
+ "edges": [
+  "reg -> intake",
+  "intake -> consult",
+  "consult -> need",
+  "need -> rx: 아니오",
+  "need -> test: 예",
+  "test --> consult: 검사 결과",
+  "rx -> pay",
+  "pay -> home"
+ ]
+}

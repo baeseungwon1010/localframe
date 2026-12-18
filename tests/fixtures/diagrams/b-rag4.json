@@ -1,0 +1,96 @@
+{
+ "title": "RAG agent",
+ "subtitle": "How a question becomes a grounded answer",
+ "direction": "right",
+ "groups": [
+  {
+   "id": "ingest",
+   "title": "Ingest",
+   "nodes": [
+    "docs",
+    "chunk",
+    "embed1"
+   ]
+  },
+  {
+   "id": "retrieve",
+   "title": "Retrieve",
+   "nodes": [
+    "vdb",
+    "q",
+    "embed2",
+    "search",
+    "rerank"
+   ]
+  },
+  {
+   "id": "generate",
+   "title": "Generate",
+   "nodes": [
+    "prompt",
+    "llm",
+    "check",
+    "answer"
+   ]
+  }
+ ],
+ "nodes": [
+  {
+   "id": "docs",
+   "text": "Source docs",
+   "shape": "document",
+   "note": "PDF, wiki, tickets"
+  },
+  "chunk: Split into chunks",
+  {
+   "id": "embed1",
+   "text": "Embed chunks",
+   "role": "external"
+  },
+  {
+   "id": "vdb",
+   "text": "Vector store",
+   "shape": "cylinder"
+  },
+  {
+   "id": "q",
+   "text": "User question",
+   "shape": "bubble"
+  },
+  "embed2: Embed question",
+  "search: Top-k search",
+  "rerank: Rerank",
+  "prompt: Build prompt",
+  {
+   "id": "llm",
+   "text": "LLM",
+   "role": "primary",
+   "note": "Claude"
+  },
+  {
+   "id": "check",
+   "text": "Grounded?",
+   "shape": "diamond",
+   "role": "warning"
+  },
+  {
+   "id": "answer",
+   "text": "Answer with citations",
+   "role": "ok"
+  }
+ ],
+ "edges": [
+  "docs -> chunk: raw text",
+  "chunk -> embed1: 512-token chunks",
+  "embed1 -> vdb: vectors",
+  "q -> embed2",
+  "embed2 -> search: query vector",
+  "vdb -> search: candidates",
+  "search -> rerank: top 50",
+  "rerank -> prompt: top 5 passages",
+  "prompt -> llm: context + question",
+  "llm -> check: draft",
+  "check -> answer: yes",
+  "check --> search: no, widen search"
+ ]
+}
