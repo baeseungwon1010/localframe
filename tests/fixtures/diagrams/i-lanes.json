@@ -1,0 +1,24 @@
+{
+  "title": "Returns",
+  "direction": "right",
+  "nodes": [
+    { "id": "req", "text": "Request return", "group": "cust" },
+    { "id": "label", "text": "Print label", "group": "cust" },
+    { "id": "ship", "text": "Ship parcel", "group": "cust" },
+    { "id": "refundok", "text": "Gets refund", "group": "cust", "role": "ok" },
+    { "id": "check", "text": "Check eligibility", "group": "shop" },
+    { "id": "issue", "text": "Issue label", "group": "shop" },
+    { "id": "inspect", "text": "Inspect item", "group": "wh" },
+    { "id": "restock", "text": "Restock", "group": "wh" },
+    { "id": "refund", "text": "Refund card", "group": "shop" }
+  ],
+  "groups": [
+    { "id": "cust", "title": "Customer" },
+    { "id": "shop", "title": "Shop" },
+    { "id": "wh", "title": "Warehouse" }
+  ],
+  "edges": [
+    "req -> check", "check -> issue", "issue -> label", "label -> ship",
+    "ship -> inspect", "inspect -> restock", "inspect -> refund", "refund -> refundok"
+  ]
+}

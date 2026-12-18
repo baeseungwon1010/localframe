@@ -545,9 +545,57 @@ function buildWith(input: unknown, roundSkips: boolean, keepStraight = true): { 
     }
   }
 
+  // swimlanes: every box in a group (none inside another) and the groups taking turns along the
+  // flow (a customer, a shop, a warehouse handing work back and forth). No order of groups gives
+  // each its own steps, so each group gets a lane across the flow instead, its boxes in it
+  const swim = (() => {
+    if (d.groups.length < 2 || d.groups.some((g) => g.in) || d.nodes.some((n) => !n.group)) return null;
+    const span = new Map(d.groups.map((g) => {
+      const ls = d.nodes.filter((n) => n.group === g.id).map((n) => layer.get(n.id)!);
+      return [g.id, ls.length ? [Math.min(...ls), Math.max(...ls)] : null] as const;
+    }));
+    const used = d.groups.filter((g) => span.get(g.id));
+    const shared = used.some((a, i) => used.slice(i + 1).some((b) => {
+      const [x, y] = [span.get(a.id)!, span.get(b.id)!];
+      return x[0] <= y[1] && y[0] <= x[1];
+    }));
+    if (!shared) return null;
+    // (in the order the flow reaches them, then as listed)
+    return [...used].sort((a, b) => span.get(a.id)![0] - span.get(b.id)![0] || d.groups.indexOf(a) - d.groups.indexOf(b)).map((g) => g.id);
+  })();
+  if (swim) {
+    const start = (p: Placed) => (across ? p.y : p.x);
+    const size = (p: Placed) => (across ? p.height : p.width);
+    let cursor = 0;
+    for (const g of swim) {
+      const rows = placing.map((row) => row.filter((id) => !isStandIn(id) && groupOf.get(id) === g));
+      const thick = (row: string[]) => row.reduce((t, id, i) => t + size(placed.get(id)!) + (i ? ROW_GAP : 0), 0);
+      const lane = Math.max(...rows.map(thick));
+      const inner = cursor + GROUP_PAD + (across ? GROUP_TITLE : 0);
+      for (const row of rows) {
+        let at = inner + (lane - thick(row)) / 2;
+        for (const id of row) {
+          const q = placed.get(id)!;
+          placed.set(id, across ? { ...q, y: Math.round(at) } : { ...q, x: Math.round(at) });
+          at += size(q) + ROW_GAP;
+        }
+      }
+      cursor = inner + lane + GROUP_PAD + ROW_GAP;
+    }
+    // (an edge's stand-ins go between the lanes it joins)
+    for (const row of placing)
+      for (const id of row) {
+        if (!isStandIn(id)) continue;
+        const q = placed.get(id)!;
+        const near = row.filter((o) => !isStandIn(o)).map((o) => placed.get(o)!);
+        const mid = near.length ? near.reduce((t, o) => t + start(o) + size(o) / 2, 0) / near.length : start(q);
+        placed.set(id, across ? { ...q, y: Math.round(mid - size(q) / 2) } : { ...q, x: Math.round(mid - size(q) / 2) });
+      }
+  }
+
   // a frame spans every layer its group is in, and each layer is centred on its own: a box outside
   // the group can land inside the frame. Push such boxes (and the boxes beyond them in their layer) clear.
-  for (let pass = 0; pass < 12; pass++) {
+  for (let pass = 0; pass < (swim ? 0 : 12); pass++) {
     let moved = false;
     for (const { id: g, rect: r } of groupRects(d, placed)) {
       for (const p of [...placed.values()]) {
@@ -613,7 +661,7 @@ function buildWith(input: unknown, roundSkips: boolean, keepStraight = true): { 
       return false;
     };
     const before = clash();
-    for (const row of placing)
+    if (!swim) for (const row of placing)
       row.forEach((id, i) => {
         const prevId = chainPrev.get(id);
         if (!prevId) return;
@@ -642,6 +690,12 @@ function buildWith(input: unknown, roundSkips: boolean, keepStraight = true): { 
   const head = (d.title ? TYPE.title.size * 1.3 : 0) + (d.subtitle ? TYPE.subtitle.size * 1.5 + 8 : 0) + (d.title || d.subtitle ? 40 : 0);
   const boxes = [...placed.values()];
   const groupFrames = groupRects(d, placed);
+  // (lanes run the whole length of the flow, side by side)
+  if (swim) {
+    const lo = Math.min(...groupFrames.map((g) => (across ? g.rect.x : g.rect.y)));
+    const hi = Math.max(...groupFrames.map((g) => (across ? g.rect.x + g.rect.width : g.rect.y + g.rect.height)));
+    for (const g of groupFrames) g.rect = across ? { ...g.rect, x: lo, width: hi - lo } : { ...g.rect, y: lo, height: hi - lo };
+  }
   const all = [...boxes, ...groupFrames.map((g) => g.rect)];
   const minX = Math.min(...all.map((b) => b.x));
   const minY = Math.min(...all.map((b) => b.y));

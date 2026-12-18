@@ -596,3 +596,18 @@ describe('groups that follow one another', () => {
     expect(box('lake').x).toBeGreaterThan(box('agg').x);
   });
 });
+
+describe('groups that take turns along the flow', () => {
+  for (const direction of ['right', 'down'] as const) {
+    it(`are drawn as lanes, side by side and the flow's whole length (${direction})`, () => {
+      const spec = JSON.parse(readFileSync(join(__dirname, '../fixtures/diagrams/i-lanes.json'), 'utf8'));
+      const b = buildDiagram({ ...spec, direction });
+      const codes = lintDiagram(b).issues.map((i) => i.code);
+      expect(codes).not.toContain('group-overlap');
+      expect(codes).not.toContain('box-in-group');
+      const frames = ['Customer', 'Shop', 'Warehouse'].map((t) => b.doc.worldBounds([...b.doc.all()].find((n) => n.type === 'RECTANGLE' && n.name === t)!.id));
+      const [len, at] = direction === 'right' ? (['width', 'x'] as const) : (['height', 'y'] as const);
+      for (const f of frames) expect([f[len], f[at]]).toEqual([frames[0][len], frames[0][at]]);
+    });
+  }
+});
