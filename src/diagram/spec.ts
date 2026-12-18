@@ -80,8 +80,11 @@ export type Diagram = {
   groups: SpecGroup[];
 };
 
-/** "a -> b: label", with -> (arrow), --> (dashed arrow), <-> (both ways) or -- (no arrow). */
-const EDGE = /^(.+?)\s*(<->|-->|->|--)\s*(.+?)(?:\s*:\s*(.*))?$/;
+/**
+ * "a -> b: label", with -> (arrow), --> (dashed arrow), <-> (both ways), -- (no arrow), or <- and
+ * <-- (the head on a, which still comes first).
+ */
+const EDGE = /^(.+?)\s*(<->|<--|<-|-->|->|--)\s*(.+?)(?:\s*:\s*(.*))?$/;
 
 /** The keys each part of a spec takes, and words people (and AIs) reach for in their place. */
 const KEYS: Record<string, { keys: string[]; like: Record<string, string> }> = {
@@ -200,7 +203,7 @@ export function readSpec(input: unknown): Diagram {
         continue;
       }
       const [, from, op, to, label] = m;
-      e = { from, to, ...(label ? { label } : {}), dashed: op === '-->', arrow: op === '<->' ? 'both' : op === '--' ? 'none' : 'end' };
+      e = { from, to, ...(label ? { label } : {}), dashed: op === '-->' || op === '<--', arrow: op === '<->' ? 'both' : op === '--' ? 'none' : op.startsWith('<-') ? 'start' : 'end' };
     } else {
       e = { from: raw.from, to: raw.to, ...(raw.label ? { label: raw.label } : {}), dashed: raw.style === 'dashed', arrow: raw.arrow ?? 'end' };
     }

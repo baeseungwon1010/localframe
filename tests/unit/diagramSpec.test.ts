@@ -908,3 +908,14 @@ describe('an arrowhead at the start', () => {
     expect([line.arrowStart, line.arrowEnd]).toEqual([true, false]);
   });
 });
+
+describe('"a <- b" in a spec', () => {
+  it('puts the head on a and keeps a first; "<--" is dashed', () => {
+    const d = readSpec({ nodes: ['a', 'b', 'c'], edges: ['a <- b: extends', 'a <-- c', 'b -> c'] });
+    expect(d.edges.map((e) => [e.from, e.to, e.arrow, e.dashed])).toEqual([
+      ['a', 'b', 'start', false],
+      ['a', 'c', 'start', true],
+      ['b', 'c', 'end', false],
+    ]);
+  });
+});

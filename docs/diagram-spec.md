@@ -141,6 +141,8 @@ A string or an object.
   it doesn't move them along the flow: use it for links between boxes of the same step (people who
   pair, services that talk sideways). Where every edge is one (an ER diagram, a mind map) they're
   followed as written, from `from` to `to`.
+- `"a <- b: extends"`: the arrowhead on a, though a still comes first (a parent class above the
+  class that extends it). `<--` is the same, dashed.
 - `"a -> a: retry"`: back to the same box, drawn as a small loop round its corner.
 - `{ "from", "to", "label", "style": "solid" | "dashed", "arrow": "end" | "start" | "both" | "none" }`.
   `"start"` puts the arrowhead at `from`: the boxes are still laid out from `from` to `to` (a
