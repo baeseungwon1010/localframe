@@ -784,3 +784,13 @@ describe('groups with edges mostly one way between them', () => {
     expect(frame('Services')).toBeLessThan(frame('Data'));
   });
 });
+
+describe('a speech bubble tied to one box', () => {
+  it('has its tail on the side its line meets, the tip where the line lands', () => {
+    const b = buildDiagram({ direction: 'right', nodes: ['a', 'b', { id: 'say', text: 'Where do I start?', shape: 'bubble' }], edges: ['a -> b', 'say -- a'] });
+    const say = b.doc.get(b.ids.nodes.get('say')!)!;
+    const line = [...b.doc.all()].find((n) => n.type === 'LINE' && n.name?.includes('Where do I start?'))!;
+    const side = line.startBind?.nodeId === say.id ? line.startBind.anchor : line.endBind!.anchor;
+    expect(say.shape?.tail?.side).toBe(side);
+  });
+});

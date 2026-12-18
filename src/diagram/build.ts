@@ -1163,6 +1163,16 @@ export function buildWith(input: unknown, roundSkips: boolean, keepStraight = tr
     return [createNode(doc, 'RECTANGLE', null, { x, y: t.y - 4, width: t.x + t.width + 4 - x, height: t.height + 8 })];
   });
   for (const r of standIns) doc.set(r);
+  // a speech bubble tied to one box speaks toward it: its tail on the side its line leaves by
+  for (const n of d.nodes) {
+    if (n.shape !== 'bubble') continue;
+    const tied = d.edges.flatMap((e, i) => (e.from === n.id ? [{ side: sides[i][0], at: spread.get(`${i}:a`) }] : e.to === n.id ? [{ side: sides[i][1], at: spread.get(`${i}:b`) }] : []));
+    if (tied.length !== 1 || tied[0].side === 'auto') continue;
+    const node = doc.get(nodeIds.get(n.id)!)!;
+    // (its tip where the line meets it, so the line runs into the tail)
+    const shape = { ...node.shape!, tail: { side: tied[0].side as 'top' | 'right' | 'bottom' | 'left', at: tied[0].at ?? 0.5 } };
+    doc.set({ ...node, shape, vector: shapeVector(shape, node.width, node.height) });
+  }
   d.edges.forEach((e, i) => {
     const a = doc.get(nodeIds.get(e.from)!)!;
     const b = doc.get(nodeIds.get(e.to)!)!;
