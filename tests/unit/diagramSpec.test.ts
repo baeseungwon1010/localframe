@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ExportedFileSchema, validateTree } from '../../shared/schema.ts';
-import { buildDiagram } from '../../src/diagram/build.ts';
+import { buildDiagram, buildWith } from '../../src/diagram/build.ts';
 import { settleLine } from '../../src/engine/connectors.ts';
 import { linePoints } from '../../src/engine/geometry.ts';
 import { apply } from '../../src/engine/math.ts';
@@ -881,5 +881,13 @@ describe('runs on one line in a crowded gap', () => {
   it('are set apart however many other pairs come first', () => {
     const b = buildDiagram(JSON.parse(readFileSync(join(__dirname, '../fixtures/fuzz-crowded-gap.json'), 'utf8')));
     expect(lintDiagram(b).issues.filter((i) => i.code === 'shared-run')).toEqual([]);
+  });
+});
+
+describe('a loop back across several layers', () => {
+  it('draws its two boxes toward one side when boxes are swapped about, so it crosses less', () => {
+    const spec = specFromMermaid(readFileSync(join(__dirname, '../fixtures/diagrams/j-arch.mmd'), 'utf8'));
+    const crossings = (b: ReturnType<typeof buildDiagram>) => Number(/^(\d+)/.exec(lintDiagram(b).issues.find((i) => i.code === 'crossings')?.message ?? '0')![1]);
+    expect(crossings(buildWith(spec, true, true, false, true).built)).toBeLessThan(crossings(buildWith(spec, true).built));
   });
 });

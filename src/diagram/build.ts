@@ -236,7 +236,7 @@ function layers(d: Diagram, strictBands = false): { layer: Map<string, number>; 
 }
 
 /** The order of boxes in each layer: fewer crossings (barycentres), and a group's boxes kept together. */
-function orderLayers(d: Diagram, layer: Map<string, number>, standIns: boolean, transpose = false): { rows: string[][]; layers: Map<string, number>; chain: [string, string][] } {
+function orderLayers(d: Diagram, layer: Map<string, number>, standIns: boolean, transpose = false, loopAware = transpose): { rows: string[][]; layers: Map<string, number>; chain: [string, string][] } {
   const count = Math.max(...layer.values()) + 1;
   const rows: string[][] = Array.from({ length: count }, () => []);
   for (const n of d.nodes) rows[layer.get(n.id)!].push(n.id);
@@ -266,10 +266,19 @@ function orderLayers(d: Diagram, layer: Map<string, number>, standIns: boolean, 
   });
   const neighbours = (id: string, dir: -1 | 1) =>
     links.flatMap(([a, b]) => (a === id ? [b] : b === id ? [a] : [])).filter((o) => layer2.get(o) === layer2.get(id)! + dir);
+  // (a loop back joins two boxes layers apart: each is drawn toward where the other stands in its
+  // own layer, scaled to this one, so the loop goes round the side they share)
+  const loops = d.edges.filter((e) => e.from !== e.to && layer.get(e.from)! > layer.get(e.to)! + 1);
+  const across = (o: string, row: string[]) => {
+    const own = rows[layer2.get(o)!];
+    return own.length > 1 ? (own.indexOf(o) / (own.length - 1)) * (row.length - 1) : (row.length - 1) / 2;
+  };
   const place = (row: string[], pos: Map<string, number>, dir: -1 | 1) => {
     const bary = (id: string) => {
       const ns = neighbours(id, dir).filter((o) => pos.has(o));
-      return ns.length ? ns.reduce((s, o) => s + pos.get(o)!, 0) / ns.length : null;
+      const far = loopAware ? loops.flatMap((e) => (e.from === id ? [e.to] : e.to === id ? [e.from] : [])).map((o) => across(o, row)) : [];
+      const all = [...ns.map((o) => pos.get(o)!), ...far];
+      return all.length ? all.reduce((s, v) => s + v, 0) / all.length : null;
     };
     const key = new Map(row.map((id, i) => [id, bary(id) ?? i]));
     row.sort((a, b) => key.get(a)! - key.get(b)! || input.get(a)! - input.get(b)!);
