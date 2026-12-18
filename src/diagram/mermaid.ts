@@ -3,21 +3,22 @@ import type { DiagramSpec, Shape } from './spec.ts';
 type Role = NonNullable<Extract<DiagramSpec['nodes'][number], object>['role']>;
 
 /**
- * Mermaid flowcharts read as diagram specs, so a chart someone already has (or an AI wrote in
- * Mermaid) is drawn by our builder. Only what a spec can say is kept: nodes and their shapes,
- * edges with their words, dashes and arrowheads, subgraphs as groups (one inside another too), the
- * direction. Styling (classDef, style, linkStyle, click) is dropped.
+ * Mermaid charts (flowcharts, state, ER and class diagrams) read as diagram specs, so a chart
+ * someone already has (or an AI wrote in Mermaid) is drawn by our builder. Only what a spec can say
+ * is kept: nodes and their shapes, edges with their words, dashes and arrowheads, subgraphs as
+ * groups (one inside another too), the direction, and a role read from a class or fill. Other
+ * styling (linkStyle, click) is dropped.
  */
 
 const HEADER = /^(?:flowchart|graph)(?:\s+(TB|TD|BT|LR|RL))?\s*;?\s*$/i;
 
-/** Whether text looks like a Mermaid flowchart (its first real line is the header). */
+/** Whether text looks like a Mermaid chart we read (its first real line is the header). */
 export function isMermaid(text: string): boolean {
   const first = meaningfulLines(text)[0];
   return !!first && [HEADER, STATE_HEADER, ER_HEADER, CLASS_HEADER].some((h) => h.test(first));
 }
 
-/** The spec a Mermaid flowchart says. Throws an Error naming the line it can't read. */
+/** The spec a Mermaid chart says. Throws an Error naming the line it can't read. */
 export function specFromMermaid(text: string): DiagramSpec {
   const lines = meaningfulLines(text);
   // front matter's title, if there is one, is the diagram's
