@@ -71,7 +71,7 @@ export function lintDiagram(b: Built): { issues: Issue[]; size: { width: number;
         continue;
       }
       if (overlap(frames[i][1], frames[j][1], 0)) {
-        issues.push({ level: 'warn', code: 'group-overlap', message: `Groups "${frames[i][0]}" and "${frames[j][0]}" overlap: their boxes share layers of the flow. Put each group's boxes in a run of steps of their own, or drop one of the groups.`, at: frames[i][0] });
+        issues.push({ level: 'warn', code: 'group-overlap', message: `Groups "${frames[i][0]}" and "${frames[j][0]}" overlap: their boxes share layers of the flow. Put each group's boxes in a run of steps of their own, or, for groups that take turns, put every box in a group (none inside another) to draw them as lanes.`, at: frames[i][0] });
       }
     }
   }

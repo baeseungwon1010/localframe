@@ -177,7 +177,7 @@ The builder takes care of layout and looks. What it can't fix is what the spec s
 | `edge-along-box` | warn | a long run of an edge stops just short of another box, heading at it, so it looks like it goes there | reorder the nodes, or report it |
 | `edge-along-frame` | warn | a run of an edge lies along a group's dashed side, so it reads as part of the frame | reorder the nodes or groups, or report it |
 | `crossings` | info/warn | edges cross | list nodes in flow order, group related ones |
-| `group-overlap` | warn | two group frames overlap | keep each group's boxes in their own run of steps, or drop the group for one of two side-by-side branches |
+| `group-overlap` | warn | two group frames overlap | keep each group's boxes in their own run of steps; for groups that take turns, put every box in a group (none nested) to get swimlanes |
 | `box-in-group` | warn | a box is drawn inside a group it isn't in | add it to the group, or report it: the builder should keep it out |
 | `edge-over-words` | warn | an edge runs through another edge's words | reorder the nodes, or report it: the builder places words clear of other edges |
 | `shared-run` | warn | two edges between different boxes run along one line for a stretch | reorder the nodes, or report it: the builder gives each its own lane |
