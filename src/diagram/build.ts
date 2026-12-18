@@ -549,7 +549,12 @@ function buildWith(input: unknown, roundSkips: boolean, keepStraight = true): { 
   // flow (a customer, a shop, a warehouse handing work back and forth). No order of groups gives
   // each its own steps, so each group gets a lane across the flow instead, its boxes in it
   const swim = (() => {
-    if (d.groups.length < 2 || d.groups.some((g) => g.in) || d.nodes.some((n) => !n.group)) return null;
+    if (d.groups.length < 2 || d.groups.some((g) => g.in)) return null;
+    // (a box in no group only before the lanes start or after they end: where a flow starts or stops)
+    const grouped = d.nodes.filter((n) => n.group).map((n) => layer.get(n.id)!);
+    if (!grouped.length) return null;
+    const [first, last] = [Math.min(...grouped), Math.max(...grouped)];
+    if (d.nodes.some((n) => !n.group && layer.get(n.id)! >= first && layer.get(n.id)! <= last)) return null;
     const span = new Map(d.groups.map((g) => {
       const ls = d.nodes.filter((n) => n.group === g.id).map((n) => layer.get(n.id)!);
       return [g.id, ls.length ? [Math.min(...ls), Math.max(...ls)] : null] as const;
@@ -581,6 +586,22 @@ function buildWith(input: unknown, roundSkips: boolean, keepStraight = true): { 
         }
       }
       cursor = inner + lane + GROUP_PAD + ROW_GAP;
+    }
+    // (a box before or after the lanes lines up with what it's joined to)
+    const loose = placing.map((row) => row.filter((id) => !isStandIn(id) && !groupOf.get(id)));
+    // (outward from the lanes: the steps before them back to the start, then those after on to the end)
+    const firstLane = placing.findIndex((row) => row.some((id) => groupOf.get(id)));
+    const steps = [...loose.keys()].filter((l) => loose[l].length);
+    for (const l of [...steps.filter((l) => l < firstLane).reverse(), ...steps.filter((l) => l > firstLane)]) {
+      let end = -Infinity;
+      for (const id of loose[l]) {
+        const q = placed.get(id)!;
+        const ns = d.edges.flatMap((e) => (e.from === id ? [e.to] : e.to === id ? [e.from] : [])).filter((o) => o !== id).map((o) => placed.get(o)!);
+        const want = ns.length ? ns.reduce((t, o) => t + start(o) + size(o) / 2, 0) / ns.length - size(q) / 2 : start(q);
+        const at = Math.round(Math.max(want, end + ROW_GAP));
+        placed.set(id, across ? { ...q, y: at } : { ...q, x: at });
+        end = at + size(q);
+      }
     }
     // (an edge's stand-ins go between the lanes it joins)
     for (const row of placing)
