@@ -771,3 +771,16 @@ describe('a diamond with no words', () => {
     expect(c.label).toBeUndefined();
   });
 });
+
+describe('groups with edges mostly one way between them', () => {
+  it('follow one another in that order, the few edges back drawn as ways back', () => {
+    const b = buildDiagram(specFromMermaid(readFileSync(join(__dirname, '../fixtures/diagrams/j-arch.mmd'), 'utf8')));
+    const frame = (title: string) => {
+      const t = [...b.doc.all()].find((n) => n.type === 'TEXT' && n.text?.characters === title)!;
+      return b.doc.worldBounds(t.id).y;
+    };
+    expect(frame('Clients')).toBeLessThan(frame('Edge'));
+    expect(frame('Edge')).toBeLessThan(frame('Services'));
+    expect(frame('Services')).toBeLessThan(frame('Data'));
+  });
+});

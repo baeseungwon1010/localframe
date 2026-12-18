@@ -85,7 +85,7 @@ function nodeLabel(n: SpecNode): TextStyle {
 type Placed = { id: string; layer: number; x: number; y: number; width: number; height: number };
 
 /** Layers along the flow: every edge goes from an earlier layer to a later one, loops aside. */
-function layers(d: Diagram): { layer: Map<string, number>; back: Set<number> } {
+function layers(d: Diagram, strictBands = false): { layer: Map<string, number>; back: Set<number> } {
   const out = new Map(d.nodes.map((n) => [n.id, [] as { to: string; i: number }[]]));
   // a plain line (no arrow) says two boxes are related, not that one comes after the other; so
   // does a two-way edge to a store only one box uses (its database, say): it sits beside that box
@@ -147,8 +147,11 @@ function layers(d: Diagram): { layer: Map<string, number>; back: Set<number> } {
         d.edges.flatMap((e, i) => (ordering(e) && !back.has(i) && inGroup(e.from, x) && !inGroup(e.from, y) && inGroup(e.to, y) && !inGroup(e.to, x) ? [i] : []));
       const [ab, ba] = [cross(a.id, b.id), cross(b.id, a.id)];
       const solid = (is: number[]) => is.filter((i) => !d.edges[i].dashed);
-      if (solid(ab).length && !solid(ba).length) after.push({ pair: [a.id, b.id], back: ba, weight: ab.length });
-      else if (solid(ba).length && !solid(ab).length) after.push({ pair: [b.id, a.id], back: ab, weight: ba.length });
+      // (one way clearly more than the other counts too: the few going back are drawn as ways back;
+      // not when drawing lanes, where both ways are fine)
+      const leads = (x: number[], y: number[]) => solid(x).length > 0 && (solid(y).length === 0 || (!strictBands && solid(x).length >= 3 * solid(y).length));
+      if (leads(ab, ba)) after.push({ pair: [a.id, b.id], back: ba, weight: ab.length });
+      else if (leads(ba, ab)) after.push({ pair: [b.id, a.id], back: ab, weight: ba.length });
     }
   // longest path from the starts (keeping groups in their order, where that can be done)
   const layer = new Map(d.nodes.map((n) => [n.id, 0]));
@@ -348,7 +351,7 @@ export function buildWith(input: unknown, roundSkips: boolean, keepStraight = tr
     made.set(n.id, node);
   }
 
-  const { layer, back } = layers(d);
+  const { layer, back } = layers(d, anyLanes);
   // the layers with their stand-ins (places kept for edges passing through), and without
   const ordered = orderLayers(d, layer, roundSkips);
   const placing = ordered.rows;

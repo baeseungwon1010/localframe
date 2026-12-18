@@ -1,0 +1,32 @@
+flowchart TB
+    subgraph Clients
+        web[Web App]
+        mobile[Mobile App]
+    end
+    subgraph Edge
+        cdn[CDN]
+        gw[API Gateway]
+    end
+    subgraph Services
+        auth[Auth Service]
+        orders[Order Service]
+        pay[Payment Service]
+        notify[Notification Service]
+    end
+    subgraph Data
+        pg[(PostgreSQL)]
+        redis[(Redis)]
+        mq[[Message Queue]]
+    end
+    web --> cdn
+    mobile --> gw
+    cdn --> gw
+    gw --> auth
+    gw --> orders
+    orders --> pay
+    orders --> mq
+    mq --> notify
+    auth --> redis
+    orders --> pg
+    pay --> pg
+    notify -.-> mobile
