@@ -268,6 +268,48 @@ would trip over (text too small to read, crossings, crowded steps). It is meant 
 much as people: they describe, the tool draws, and they fix what the lint reports.
 See [docs/diagram-spec.md](docs/diagram-spec.md).
 
+![A sign-up flow drawn from its description: steps left to right, a decision, two loops back](docs/images/diagram-signup.png)
+
+<details>
+<summary>The description it was drawn from</summary>
+
+```json
+{
+  "title": "회원가입 및 이메일 인증",
+  "subtitle": "가입 요청부터 계정 활성화까지",
+  "direction": "right",
+  "nodes": [
+    { "id": "form", "text": "가입 양식 작성", "note": "이메일, 비밀번호, 닉네임" },
+    "validate: 입력값 검증",
+    "create: 계정 생성 (미인증)",
+    "send: 인증 메일 발송",
+    { "id": "click", "text": "인증 링크 클릭", "note": "24시간 이내" },
+    { "id": "check", "text": "토큰 유효?", "shape": "diamond", "role": "warning" },
+    { "id": "ok", "text": "가입 완료", "role": "ok", "note": "계정 활성화" },
+    { "id": "expired", "text": "토큰 만료", "role": "danger" },
+    { "id": "invalid", "text": "입력 오류", "role": "danger" }
+  ],
+  "edges": [
+    "form -> validate",
+    "validate -> create: 통과",
+    "validate -> invalid: 실패",
+    "invalid --> form: 다시 입력",
+    "create -> send",
+    "send -> click",
+    "click -> check",
+    "check -> ok: 예",
+    "check -> expired: 아니오",
+    "expired --> send: 재발송"
+  ]
+}
+```
+
+</details>
+
+Groups, databases and two-way edges, going down the page:
+
+<img src="docs/images/diagram-k8s.png" alt="A Kubernetes request path: browser, edge, cluster with pods and a sidecar, data stores" width="480">
+
 The web app draws specs too: a `#/diagram/<spec>` link opens one (the spec stays in the link and
 never reaches a server), and a spec pasted on the file list or imported as a `.json` opens as a
 board. So does a Mermaid flowchart, pasted or imported as a `.mmd`: an existing chart, redrawn.
