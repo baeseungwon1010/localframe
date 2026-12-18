@@ -445,3 +445,17 @@ describe("a decision's answer under it", () => {
     expect(line.startBind!.anchor).toBe('bottom');
   });
 });
+
+describe('a decision with four answers', () => {
+  it('sends the two between from its far point, together', () => {
+    const b = buildDiagram({
+      direction: 'right',
+      nodes: ['triage', { id: 'sev', text: 'Severity?', shape: 'diamond' }, 'war', 'team', 'ticket', 'tune'],
+      edges: ['triage -> sev', 'sev -> war: SEV1', 'sev -> team: SEV2', 'sev -> ticket: SEV3', 'sev -> tune: false alarm'],
+    });
+    const sev = b.ids.nodes.get('sev');
+    const outs = [...b.doc.all()].filter((n) => n.type === 'LINE' && n.startBind?.nodeId === sev).map((n) => n.startBind!);
+    expect(outs.map((s) => s.anchor).sort()).toEqual(['bottom', 'right', 'right', 'top']);
+    for (const s of outs.filter((s) => s.anchor === 'right')) expect(s.at ?? 0.5).toBe(0.5);
+  });
+});

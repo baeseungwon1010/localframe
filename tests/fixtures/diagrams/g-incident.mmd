@@ -1,0 +1,13 @@
+graph LR
+    alert([Alert fires]) --> triage[On-call triage]
+    triage --> sev{Severity?}
+    sev -->|SEV1| war[Open war room]
+    sev -->|SEV2| team[Page owning team]
+    sev -->|SEV3| ticket[File ticket]
+    sev -->|false alarm| tune[Tune alert]
+    war --> mitigate[Mitigate]
+    team --> mitigate
+    mitigate --> resolved((Resolved))
+    ticket --> resolved
+    resolved --> pm[Postmortem]
+    tune -.-> alert

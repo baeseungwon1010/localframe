@@ -619,12 +619,16 @@ function buildWith(input: unknown, roundSkips: boolean): { built: Built; skips: 
     }
     return across ? (['right', 'left'] as const) : (['bottom', 'top'] as const);
   }) as [Anchor, Anchor][];
+  const fromPoint = new Set<string>(); // `${node}:${side}` whose ends all meet at its middle
   // a decision's answers leave from its points: the outer ones from the side points facing them,
   // the one straight on (if any) from the far point. That's how a decision reads.
   for (const n of d.nodes) {
     if (n.shape !== 'diamond') continue;
     const out = d.edges.map((_, i) => i).filter((i) => d.edges[i].from === n.id && sides[i][0] === (across ? 'right' : 'bottom'));
-    if (out.length < 2 || out.length > 3) continue;
+    if (out.length < 2) continue;
+    // (more than three: the ones between leave the far point together, as one trunk that splits,
+    // not from along its slanted sides)
+    if (out.length > 3) fromPoint.add(`${n.id}:${across ? 'right' : 'bottom'}`);
     const order = [...out].sort((p, q) => middle(d.edges[p].to) - middle(d.edges[q].to));
     const [first, last] = [order[0], order[order.length - 1]];
     // (of two answers, one off to a side and one under the decision, the one under goes straight
@@ -666,8 +670,8 @@ function buildWith(input: unknown, roundSkips: boolean): { built: Built; skips: 
       // a side where only plain starts meet keeps its shared trunk, unless two of them carry words
       // (on a shared trunk, one's words would sit on the other's line)
       const worded = list.filter((x) => d.edges[Number(x.key.split(':')[0])].label).length;
-      if (list.length < 2 || (!list.some((x) => x.head) && worded < 2)) continue;
       const [node, side] = [...ends.entries()].find(([, l]) => l === list)![0].split(':');
+      if (list.length < 2 || (!list.some((x) => x.head) && worded < 2) || fromPoint.has(`${node}:${side}`)) continue;
       const alongFlow = across ? side === 'top' || side === 'bottom' : side === 'left' || side === 'right';
       if (!alongFlow) list.sort((p, q) => from(p.other, p.otherSide) - from(q.other, q.otherSide));
       else {
