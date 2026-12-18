@@ -210,6 +210,9 @@ arrows, and a long one pushes the lifelines apart.
 
 The builder takes care of layout and looks. What it can't fix is what the spec says:
 
+- **A flow or a sequence.** What leads to what (steps, parts and how they connect) is a flow. Who
+  says what to whom and in which order (calls between services, a login handshake) is a sequence:
+  there the order of the messages is the point, and a flow would lose it.
 - **One idea per diagram.** If it needs more than about 15 boxes, or the lint says the text gets
   tiny, make two diagrams (an overview and a detail) instead of one crowded one.
 - **Short box text, details in the note.** A box's text names the thing in a few words
