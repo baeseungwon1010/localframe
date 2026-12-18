@@ -84,3 +84,11 @@ describe('a group inside another', () => {
     ]);
   });
 });
+
+describe('a note of several lines', () => {
+  it('comes back with its lines', () => {
+    const spec = { nodes: [{ id: 'user', text: 'USER', note: 'id (PK)\nemail (UK)\nname' }], edges: [] };
+    const b = buildDiagram(spec);
+    expect(meaning(specFromBoard(b.doc, top(b))).nodes[0][1]).toBe('id (PK)\nemail (UK)\nname');
+  });
+});

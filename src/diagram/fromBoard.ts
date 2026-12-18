@@ -183,7 +183,14 @@ function splitWords(n: SceneNode): [string, string | undefined] {
   const at = all.indexOf('\n');
   if (at < 0) return [all, undefined];
   const smaller = n.label?.runs?.some((r) => r.start <= at + 1 && r.end > at + 1 && (r.fontSize ?? n.label!.fontSize) < n.label!.fontSize);
-  if (smaller) return [all.slice(0, at).trim(), all.slice(at + 1).replace(/\s+/g, ' ').trim() || undefined];
+  // (its lines kept: an entity's attributes, one a line)
+  const note = all
+    .slice(at + 1)
+    .split('\n')
+    .map((l) => l.replace(/\s+/g, ' ').trim())
+    .filter(Boolean)
+    .join('\n');
+  if (smaller) return [all.slice(0, at).trim(), note || undefined];
   return [all.replace(/\s+/g, ' '), undefined];
 }
 
