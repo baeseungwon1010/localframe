@@ -113,12 +113,24 @@ export function specFromBoard(doc: SceneDoc, ids: string[]): DiagramSpec {
     };
   });
 
+  const centre = (id: string) => {
+    const r = doc.worldBounds(id);
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+  };
+  // an arrow with its head at the start pointing up (or left) keeps its way, the head on the box
+  // above (a parent class over what extends it); one pointing down was drawn backwards, and reads
+  // the other way round
+  const headUp = (l: SceneNode) => {
+    if (!l.arrowStart || l.arrowEnd || !l.startBind || !l.endBind) return false;
+    const [a, b] = [centre(l.startBind.nodeId), centre(l.endBind.nodeId)];
+    return b.y - a.y > 20 || (Math.abs(b.y - a.y) <= 20 && b.x - a.x > 20);
+  };
   const edges: NonNullable<DiagramSpec['edges']> = lines.flatMap((l) => {
     let from = l.startBind && idOf.get(l.startBind.nodeId);
     let to = l.endBind && idOf.get(l.endBind.nodeId);
     if (!from || !to) return [];
-    // an arrow drawn backwards (its head at the start) reads the other way round
-    if (l.arrowStart && !l.arrowEnd) [from, to] = [to, from];
+    const up = headUp(l);
+    if (l.arrowStart && !l.arrowEnd && !up) [from, to] = [to, from];
     const label = l.label?.characters.trim();
     return [
       {
@@ -126,23 +138,19 @@ export function specFromBoard(doc: SceneDoc, ids: string[]): DiagramSpec {
         to,
         ...(label ? { label: clip(label.replace(/\s+/g, ' '), 80) } : {}),
         ...(l.strokeDash?.length ? { style: 'dashed' as const } : {}),
-        ...(l.arrowStart && l.arrowEnd ? { arrow: 'both' as const } : !l.arrowStart && !l.arrowEnd ? { arrow: 'none' as const } : {}),
+        ...(up ? { arrow: 'start' as const } : l.arrowStart && l.arrowEnd ? { arrow: 'both' as const } : !l.arrowStart && !l.arrowEnd ? { arrow: 'none' as const } : {}),
       },
     ];
   });
 
   // which way it runs: whether more arrows point on down the page or on to the right
-  const centre = (id: string) => {
-    const r = doc.worldBounds(id);
-    return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
-  };
   let sideways = 0;
   let upright = 0;
   for (const l of lines) {
     if (!l.startBind || !l.endBind || !idOf.has(l.startBind.nodeId) || !idOf.has(l.endBind.nodeId)) continue;
     if (!l.arrowEnd && !l.arrowStart) continue;
     let [a, b] = [centre(l.startBind.nodeId), centre(l.endBind.nodeId)];
-    if (l.arrowStart && !l.arrowEnd) [a, b] = [b, a];
+    if (l.arrowStart && !l.arrowEnd && !headUp(l)) [a, b] = [b, a];
     if (b.x - a.x > 20) sideways++;
     if (b.y - a.y > 20) upright++;
   }

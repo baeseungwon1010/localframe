@@ -52,6 +52,19 @@ describe('a board read back as a spec', () => {
   });
 });
 
+describe('an arrowhead at the start', () => {
+  it('stays there where it points up the page (a parent class), and turns round where it points down', () => {
+    const spec = { direction: 'down' as const, nodes: ['Shape', 'Circle'], edges: [{ from: 'Shape', to: 'Circle', arrow: 'start' as const }] };
+    const b = buildDiagram(spec);
+    expect(meaning(specFromBoard(b.doc, top(b)))).toEqual(meaning(spec));
+    // (the same line, the boxes swapped over: its head now points down, the way the flow goes)
+    const [shape, circle] = ['Shape', 'Circle'].map((id) => b.doc.get(b.ids.nodes.get(id)!)!);
+    b.doc.set({ ...shape, y: circle.y });
+    b.doc.set({ ...circle, y: shape.y });
+    expect(meaning(specFromBoard(b.doc, top(b))).edges).toEqual([['Circle', 'Shape', '', false, 'end']]);
+  });
+});
+
 describe('a group inside another', () => {
   it('comes back inside it', () => {
     const spec = {
