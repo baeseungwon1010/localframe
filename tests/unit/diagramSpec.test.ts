@@ -407,3 +407,24 @@ describe('a group inside another', () => {
     expect(() => buildDiagram({ nodes: ['a'], groups: [{ id: 'g', nodes: ['a'], in: 'h' }, { id: 'h', in: 'g' }] })).toThrow(/inside itself/);
   });
 });
+
+describe('words no edge leaves room for', () => {
+  it('get room: the other edge moves off them', () => {
+    const b = buildDiagram({
+      direction: 'down',
+      nodes: ['draft', 'review', 'rejected', 'approved', 'published', 'archived'],
+      edges: [
+        'draft <-> review: submit / request changes',
+        'review -> rejected: reject',
+        'rejected --> draft: rework',
+        'review -> approved: approve',
+        'approved <-> published: publish / unpublish',
+        'approved --> draft: edit',
+        'published <-> archived: archive / restore',
+        'rejected -> archived: archive',
+        'draft -> archived: discard',
+      ],
+    });
+    expect(lintDiagram(b).issues.map((i) => i.code)).not.toContain('edge-over-words');
+  });
+});

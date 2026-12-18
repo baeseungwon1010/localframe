@@ -1157,6 +1157,46 @@ function buildWith(input: unknown, roundSkips: boolean): { built: Built; skips: 
       // under a pixel of overlap is rounding, not something hidden
       if (c < 1) break;
     }
+    // nowhere clear of another edge: that edge's run through the words moves off them, if it can
+    // without running into a box or other words (its neighbours stretch or shrink to meet it)
+    if (best.cost >= 400) {
+      paths.forEach((path, j) => {
+        if (j === i || !crossings(path, best.rect)) return;
+        const pts = path.map((p) => ({ ...p }));
+        for (let k = 1; k < pts.length - 2; k++) {
+          const [a, b] = [pts[k], pts[k + 1]];
+          const level = Math.abs(a.y - b.y) < 0.5;
+          // (a stretch at an end can't move off its box: the run next to it shortens it instead)
+          const endNext = (k === 1 && crossings(pts.slice(0, 2), best.rect)) || (k + 1 === pts.length - 2 && crossings(pts.slice(-2), best.rect));
+          if (!crossings([a, b], best.rect) && !endNext) continue;
+          const r = best.rect;
+          const options = level ? [r.y - 8, r.y + r.height + 8] : [r.x - 8, r.x + r.width + 8];
+          const here = level ? a.y : a.x;
+          options.sort((p, q) => Math.abs(p - here) - Math.abs(q - here));
+          for (const to of options) {
+            const moved = pts.map((p) => ({ ...p }));
+            for (const w of [moved[k], moved[k + 1]]) (level ? (w.y = to) : (w.x = to));
+            // (the stretches either side still go the way they went, and aren't too short to see)
+            const keeps = [k - 1, k + 1].every((s) => {
+              const [p, q] = [moved[s], moved[s + 1]];
+              const [p0, q0] = [pts[s], pts[s + 1]];
+              const len = level ? q.y - p.y : q.x - p.x;
+              const len0 = level ? q0.y - p0.y : q0.x - p0.x;
+              return Math.sign(len) === Math.sign(len0) && Math.abs(len) >= 12;
+            });
+            if (!keeps) continue;
+            const hits = (path: Point[]) => solids.some((o) => crossings(path, { x: o.x + 1, y: o.y + 1, width: o.width - 2, height: o.height - 2 })) || words.some((o) => crossings(path, o)) || crossings(path, r) > 0;
+            if (hits(moved.slice(k - 1, k + 3))) continue;
+            const id = edgeIds[j];
+            const ln = doc.get(id)!;
+            const inv = invert(doc.world(id));
+            doc.set({ ...ln, route: moved.slice(1, -1).map((w) => { const l = apply(inv, w); return { x: Math.round(l.x * 100) / 100, y: Math.round(l.y * 100) / 100 }; }) });
+            paths[j] = worldPath(id);
+            break;
+          }
+        }
+      });
+    }
     words.push(best.rect);
     if (Math.abs(best.t - 0.5) > 1e-6) doc.set({ ...line, labelAt: Math.round(best.t * 1000) / 1000 });
   });
