@@ -164,6 +164,7 @@ The builder takes care of layout and looks. What it can't fix is what the spec s
 | `long-note` | warn | note over 90 characters | shorten, or make it its own box |
 | `long-edge-label` | warn | words on an edge wrap onto two lines (about 24 characters) | name what passes, in a few words |
 | `edge-through-box` | warn | an edge runs through another box | reorder nodes, or add a step |
+| `edge-along-box` | warn | a long run of an edge stops just short of another box, heading at it, so it looks like it goes there | reorder the nodes, or report it |
 | `crossings` | info/warn | edges cross | list nodes in flow order, group related ones |
 | `group-overlap` | warn | two group frames overlap | keep each group's boxes in their own run of steps, or drop the group for one of two side-by-side branches |
 | `box-in-group` | warn | a box is drawn inside a group it isn't in | add it to the group, or report it: the builder should keep it out |
