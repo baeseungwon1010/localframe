@@ -54,6 +54,9 @@ An AI in a chat (with no tools to run) can still hand over a finished diagram:
   An ER diagram (`erDiagram`) reads too: each entity a box with its attributes (keys marked) as its
   note, each relationship a line with its name and how many on each end (`places (1 to 0..*)`),
   dashed where it isn't identifying.
+  A class diagram (`classDiagram`) reads too: each class a box with its stereotype and members as
+  its note, each relationship a line saying what it is (`extends`, `implements`, `has`, `uses`, or
+  its own label) with how many on each end, and a namespace as a group.
 
 - **Back from a board.** In the editor, *Copy as diagram spec* (right-click, or the command
   palette) copies the selection, or the whole page, as a spec: its boxes, connectors, groups and

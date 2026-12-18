@@ -14,7 +14,7 @@ const HEADER = /^(?:flowchart|graph)(?:\s+(TB|TD|BT|LR|RL))?\s*;?\s*$/i;
 /** Whether text looks like a Mermaid flowchart (its first real line is the header). */
 export function isMermaid(text: string): boolean {
   const first = meaningfulLines(text)[0];
-  return !!first && (HEADER.test(first) || STATE_HEADER.test(first) || ER_HEADER.test(first));
+  return !!first && [HEADER, STATE_HEADER, ER_HEADER, CLASS_HEADER].some((h) => h.test(first));
 }
 
 /** The spec a Mermaid flowchart says. Throws an Error naming the line it can't read. */
@@ -24,8 +24,9 @@ export function specFromMermaid(text: string): DiagramSpec {
   const title = /^\s*---\n[\s\S]*?^title:\s*["']?(.+?)["']?\s*$[\s\S]*?\n---\n/m.exec(text.replace(/\r/g, ''))?.[1];
   if (STATE_HEADER.test(lines[0] ?? '')) return specFromMermaidState(lines, title);
   if (ER_HEADER.test(lines[0] ?? '')) return specFromMermaidER(lines, title);
+  if (CLASS_HEADER.test(lines[0] ?? '')) return specFromMermaidClass(lines, title);
   const head = HEADER.exec(lines[0] ?? '');
-  if (!head) throw new Error('Not a Mermaid flowchart: it should start with "flowchart TD" or "flowchart LR" (or "stateDiagram-v2", "erDiagram").');
+  if (!head) throw new Error('Not a Mermaid flowchart: it should start with "flowchart TD" or "flowchart LR" (or "stateDiagram-v2", "erDiagram", "classDiagram").');
   const dir = (head[1] ?? 'TD').toUpperCase();
 
   const nodes = new Map<string, MNode>();
@@ -456,6 +457,150 @@ function specFromMermaidER(lines: string[], title: string | undefined): DiagramS
       return { id: clip(n.id, 80), ...(n.text && n.text !== n.id ? { text: n.text } : {}), ...(note ? { note } : {}), ...(role ? { role } : {}) };
     }),
     edges,
+  };
+}
+
+const CLASS_HEADER = /^classDiagram(?:-v2)?\s*;?\s*$/i;
+
+// a relationship's mark, either way round: what it says, and whether the line is dashed
+const CLASS_LINKS: { re: RegExp; word: string; toLeft: boolean; dashed?: boolean; arrow?: 'none' }[] = [
+  { re: /^<\|--$/, word: 'extends', toLeft: true },
+  { re: /^--\|>$/, word: 'extends', toLeft: false },
+  { re: /^<\|\.\.$/, word: 'implements', toLeft: true, dashed: true },
+  { re: /^\.\.\|>$/, word: 'implements', toLeft: false, dashed: true },
+  { re: /^\*--$/, word: 'has', toLeft: false },
+  { re: /^--\*$/, word: 'has', toLeft: true },
+  { re: /^o--$/, word: 'has', toLeft: false },
+  { re: /^--o$/, word: 'has', toLeft: true },
+  { re: /^<--$/, word: '', toLeft: true },
+  { re: /^-->$/, word: '', toLeft: false },
+  { re: /^<\.\.$/, word: 'uses', toLeft: true, dashed: true },
+  { re: /^\.\.>$/, word: 'uses', toLeft: false, dashed: true },
+  { re: /^--$/, word: '', toLeft: false, arrow: 'none' },
+  { re: /^\.\.$/, word: '', toLeft: false, dashed: true, arrow: 'none' },
+];
+
+/**
+ * A Mermaid class diagram: each class a box, its stereotype and members as its note; each
+ * relationship an edge with what it means in words ("extends", "implements", "has", "uses"), its
+ * own label and how many on each end; a namespace as a group.
+ */
+function specFromMermaidClass(lines: string[], title: string | undefined): DiagramSpec {
+  const ID = String.raw`[\p{L}\p{N}_][\p{L}\p{N}_.-]*(?:~[^~]*~)?`;
+  const nodes = new Map<string, MNode & { members: string[]; kind?: string }>();
+  const edges: NonNullable<DiagramSpec['edges']> = [];
+  const groups: MGroup[] = [];
+  let space: string | undefined;
+  let direction: 'right' | 'down' = 'down';
+  const styles = new Styles();
+  // (generics, Box~T~, read as Box<T>; the id is the name without them)
+  const touch = (raw: string) => {
+    const name = raw.trim().replace(/^`|`$/g, '');
+    const id = name.replace(/~[^~]*~$/, '');
+    const n = nodes.get(id) ?? { id, members: [] };
+    if (name !== id) n.text = name.replace(/~([^~]*)~$/, '<$1>');
+    if (!n.group && space) n.group = space;
+    nodes.set(id, n);
+    return n;
+  };
+  const member = (n: { members: string[]; kind?: string }, raw: string) => {
+    const kind = /^<<\s*(.+?)\s*>>$/.exec(raw.trim());
+    // (static $ and abstract * marks dropped)
+    const m = cleanText(raw.trim().replace(/[$*]$/, ''));
+    if (kind) n.kind = kind[1];
+    else if (m) n.members.push(m);
+  };
+  let inside: (MNode & { members: string[]; kind?: string }) | null = null;
+  for (const line of lines.slice(1)) {
+    for (const m of line.matchAll(/([\p{L}\p{N}_][\p{L}\p{N}_-]*):::([\w-]+)/gu)) styles.tag(m[1], m[2]);
+    const stmt = line.replace(/:::[\w-]+/g, '').trim();
+    if (inside) {
+      if (stmt === '}') inside = null;
+      else member(inside, stmt);
+      continue;
+    }
+    if (stmt === '}') {
+      space = undefined;
+      continue;
+    }
+    const dir = /^direction\s+(TB|TD|BT|LR|RL)$/i.exec(stmt);
+    if (dir) {
+      direction = /LR|RL/i.test(dir[1]) ? 'right' : 'down';
+      continue;
+    }
+    // class A["Label"] { ... } / class A~T~ / class A
+    const cls = new RegExp(`^class\\s+(${ID})(?:\\s*\\[\\s*"([^"]*)"\\s*\\])?\\s*(\\{)?\\s*$`, 'u').exec(stmt);
+    if (cls) {
+      const n = touch(cls[1]);
+      if (cls[2]) n.text = clip(cleanText(cls[2]), 200);
+      if (cls[3]) inside = n;
+      continue;
+    }
+    const ns = /^namespace\s+(\S+)\s*\{$/.exec(stmt);
+    if (ns) {
+      space = clip(ns[1], 80);
+      if (!groups.some((g) => g.id === space)) groups.push({ id: space, title: space });
+      continue;
+    }
+    // (classDef, style; cssClass "A,B" name tags classes with a style)
+    const css = /^cssClass\s+"([^"]*)"\s+([\w-]+)$/.exec(stmt);
+    if (css) {
+      for (const id of css[1].split(',')) styles.tag(id.trim(), css[2]);
+      continue;
+    }
+    if (styles.read(stmt)) continue;
+    if (/^(click|callback|link|accTitle|accDescr)\b/i.test(stmt)) continue;
+    // <<interface>> A
+    const ann = new RegExp(`^<<\\s*(.+?)\\s*>>\\s*(${ID})$`, 'u').exec(stmt);
+    if (ann) {
+      touch(ann[2]).kind = ann[1];
+      continue;
+    }
+    // note for A "text" / note "text"
+    const note = new RegExp(`^note(?:\\s+for\\s+(${ID}))?\\s+"(.*)"$`, 'u').exec(stmt);
+    if (note) {
+      if (note[1]) touch(note[1]).note = clip(cleanText(note[2]), 300);
+      continue;
+    }
+    // A "1" <|-- "*" B : label
+    const rel = new RegExp(`^(${ID})\\s*(?:"([^"]*)"\\s*)?([<*o.|-]*(?:--|\\.\\.)[>*o|.-]*)\\s*(?:"([^"]*)"\\s*)?(${ID})\\s*(?::\\s*(.*))?$`, 'u').exec(stmt);
+    if (rel) {
+      const link = CLASS_LINKS.find((l) => l.re.test(rel[3]));
+      if (!link) throw new Error(`Can't read this relationship of the class diagram: ${stmt}`);
+      const [a, b] = [touch(rel[1]), touch(rel[5])];
+      const [from, to, many] = link.toLeft ? [b, a, [rel[4], rel[2]]] : [a, b, [rel[2], rel[4]]];
+      const own = rel[6] ? cleanText(rel[6]) : '';
+      const words = own || link.word;
+      const counts = many[0] && many[1] ? `${many[0]} to ${many[1]}` : '';
+      const label = clip(words && counts ? `${words} (${counts})` : words || counts, 80);
+      edges.push({ from: from.id, to: to.id, ...(label ? { label } : {}), ...(link.dashed ? { style: 'dashed' as const } : {}), ...(link.arrow ? { arrow: link.arrow } : {}) });
+      continue;
+    }
+    // A : +member()
+    const mem = new RegExp(`^(${ID})\\s*:\\s*(.+)$`, 'u').exec(stmt);
+    if (mem) {
+      member(touch(mem[1]), mem[2]);
+      continue;
+    }
+    if (new RegExp(`^${ID}$`, 'u').test(stmt)) {
+      touch(stmt);
+      continue;
+    }
+    throw new Error(`Can't read this line of the class diagram: ${stmt}`);
+  }
+  if (!nodes.size) throw new Error('The class diagram has no classes.');
+  const used = new Set([...nodes.values()].map((n) => n.group).filter(Boolean));
+  return {
+    ...(title ? { title: clip(title, 120) } : {}),
+    direction,
+    nodes: [...nodes.values()].map((n) => {
+      const role = styles.role(n.id);
+      const parts = [...(n.kind ? [`«${n.kind}»`] : []), ...(n.members.length ? [n.members.join(', ')] : []), ...(n.note ? [n.note] : [])];
+      const note = clip(parts.join(' '), 300);
+      return { id: clip(n.id, 80), ...(n.text && n.text !== n.id ? { text: n.text } : {}), ...(note ? { note } : {}), ...(role ? { role } : {}), ...(n.group ? { group: n.group } : {}) };
+    }),
+    edges,
+    ...(used.size ? { groups: groups.filter((g) => used.has(g.id)) } : {}),
   };
 }
 

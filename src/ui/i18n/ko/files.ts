@@ -23,8 +23,8 @@ export const files: Record<string, string> = {
     'localframe 확장 프로그램을 설치하면 Claude가 그림을 직접 보고, 읽기 어려운 곳을 고친 다음 건네줘요. 내 컴퓨터에서 실행돼요.',
   'Download the extension': '확장 프로그램 받기',
   'Open the file, or drop it on Settings → Extensions.': '받은 파일을 열거나 설정 → 확장 프로그램에 끌어다 놓으세요.',
-  'Got a diagram description, or a Mermaid flowchart, state or ER diagram, already? Paste it on the file list (Ctrl+V) or import the file.':
-    '다이어그램 설명이나 Mermaid 플로우차트·상태·ER 다이어그램이 이미 있나요? 파일 목록에 붙여 넣거나(Ctrl+V) 파일을 가져오세요.',
+  'Got a diagram description, or a Mermaid flowchart, state, ER or class diagram, already? Paste it on the file list (Ctrl+V) or import the file.':
+    '다이어그램 설명이나 Mermaid 플로우차트·상태·ER·클래스 다이어그램이 이미 있나요? 파일 목록에 붙여 넣거나(Ctrl+V) 파일을 가져오세요.',
   'Import file': '파일 가져오기',
   'New file': '새 파일',
   Backup: '백업',

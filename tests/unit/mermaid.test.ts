@@ -236,3 +236,36 @@ describe('Mermaid ER diagrams', () => {
     expect(() => buildDiagram(spec)).not.toThrow();
   });
 });
+
+describe('Mermaid class diagrams', () => {
+  const src = `classDiagram
+    class Shape {
+        <<interface>>
+        +area() float
+    }
+    Shape <|.. Circle
+    Animal <|-- Duck
+    Order "1" *-- "1..*" LineItem
+    Order ..> Receipt
+    Customer --> Order : places
+    Circle : +float radius
+    namespace Zoo {
+        class Keeper
+    }`;
+  it('reads classes, members and what each relationship means', () => {
+    expect(isMermaid(src)).toBe(true);
+    const spec = specFromMermaid(src);
+    const nodes = spec.nodes.map((n) => (typeof n === 'string' ? { id: n, note: undefined, group: undefined } : n));
+    expect(nodes.find((n) => n.id === 'Shape')!.note).toBe('«interface» +area() float');
+    expect(nodes.find((n) => n.id === 'Circle')!.note).toBe('+float radius');
+    expect(nodes.find((n) => n.id === 'Keeper')!.group).toBe('Zoo');
+    expect(spec.edges).toEqual([
+      { from: 'Circle', to: 'Shape', label: 'implements', style: 'dashed' },
+      { from: 'Duck', to: 'Animal', label: 'extends' },
+      { from: 'Order', to: 'LineItem', label: 'has (1 to 1..*)' },
+      { from: 'Order', to: 'Receipt', label: 'uses', style: 'dashed' },
+      { from: 'Customer', to: 'Order', label: 'places' },
+    ]);
+    expect(() => buildDiagram(spec)).not.toThrow();
+  });
+});
