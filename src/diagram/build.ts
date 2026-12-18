@@ -381,9 +381,11 @@ export function buildDiagram(input: unknown): Built {
   let best = scored.reduce((b, w) => (w.score < b.score ? w : b));
   // (edges still crossing: the boxes in each layer swapped about too, which sometimes undoes them)
   if (best.score > 0) {
-    const swapped = buildWith(input, true, true, false, true).built;
-    const s = score(swapped);
-    if (s < best.score) best = { built: swapped, score: s };
+    for (const round of first.skips ? [true, false] : [true]) {
+      const swapped = buildWith(input, round, true, false, true).built;
+      const s = score(swapped);
+      if (s < best.score) best = { built: swapped, score: s };
+    }
   }
   // (an edge squeezed along a box: the boxes and layers further apart, which may make room for it)
   if (lintDiagram(best.built).issues.some((i) => i.code === 'edge-along-box')) {

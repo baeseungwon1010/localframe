@@ -926,3 +926,12 @@ describe('two runs on one line for a short stretch', () => {
     expect(lintDiagram(b).issues.filter((i) => i.code === 'shared-run')).toEqual([]);
   });
 });
+
+describe('boxes swapped about without stand-ins', () => {
+  it('are tried too, and kept where fewer edges cross', () => {
+    const spec = JSON.parse(readFileSync(join(__dirname, '../fixtures/fuzz-flat-swapped.json'), 'utf8'));
+    const crossings = (b: ReturnType<typeof buildDiagram>) => Number(/^(\d+)/.exec(lintDiagram(b).issues.find((i) => i.code === 'crossings')?.message ?? '0')![1]);
+    expect(crossings(buildDiagram(spec))).toBeLessThanOrEqual(crossings(buildWith(spec, false, true, false, true).built));
+    expect(crossings(buildDiagram(spec))).toBeLessThan(crossings(buildWith(spec, true, true, false, true).built));
+  });
+});
