@@ -581,6 +581,37 @@ export function buildDiagram(input: unknown): Built {
       }
     }
   }
+  // a group's title an edge runs over (one coming in over it, say) goes to the frame's other corner
+  const lifted: string[] = [];
+  {
+    const runsOver = (r: Rect) =>
+      edgeIds.some((id) => {
+        const m = doc.world(id);
+        const pts = linePoints(doc.get(id)!).map((p) => apply(m, p));
+        return pts.slice(1).some((q, k) => {
+          const p = pts[k];
+          const seg = { x: Math.min(p.x, q.x) - 1, y: Math.min(p.y, q.y) - 1, width: Math.abs(p.x - q.x) + 2, height: Math.abs(p.y - q.y) + 2 };
+          return area(seg, { x: r.x - 2, y: r.y - 2, width: r.width + 4, height: r.height + 4 }) > 0;
+        });
+      });
+    behind.forEach((t, k) => {
+      if (t.type !== 'TEXT') return;
+      const frame = behind[k - 1];
+      if (!runsOver(t)) return;
+      const there = { ...t, x: frame.x + frame.width - 16 - t.width };
+      if (there.x > frame.x + 16 && !runsOver(there)) {
+        behind[k] = there;
+        doc.set(there);
+        return;
+      }
+      // nowhere clear: it goes over the edges instead, on the frame's colour, as edge words do
+      const paint = frame.fills[0];
+      const fill = paint && paint.type === 'SOLID' ? mix(BACKGROUND, paint.color, paint.opacity) : BACKGROUND;
+      const chip: SceneNode = { ...createNode(doc, 'RECTANGLE', null, { x: t.x - 6, y: t.y - 3, width: t.width + 12, height: t.height + 6 }), name: 'Title backing', fills: [solid(fill)], strokes: [], radii: [4, 4, 4, 4] };
+      doc.set(chip);
+      lifted.push(chip.id, t.id);
+    });
+  }
 
   // words on edges go where they hide nothing and nothing hides them. Where several edges leave (or
   // reach) one box they share a trunk, so their words first try their own last (or first) stretch;
@@ -656,7 +687,7 @@ export function buildDiagram(input: unknown): Built {
   for (const n of heading) doc.set(n);
 
   // stacking: group frames at the back, then connectors, boxes and the heading
-  const stack = [...behind.map((n) => n.id), ...edgeIds, ...d.nodes.map((n) => nodeIds.get(n.id)!), ...heading.map((n) => n.id)];
+  const stack = [...behind.map((n) => n.id).filter((id) => !lifted.includes(id)), ...edgeIds, ...lifted, ...d.nodes.map((n) => nodeIds.get(n.id)!), ...heading.map((n) => n.id)];
   const keys = generateNKeysBetween(null, null, stack.length);
   stack.forEach((id, i) => doc.set({ ...doc.get(id)!, order: keys[i] }));
 
@@ -726,6 +757,12 @@ function groupRects(d: Diagram, placed: Map<string, Placed>) {
 }
 
 /** How much of a rectangle another covers. */
+/** One colour seen through another laid over it at an opacity (#rrggbb). */
+function mix(under: string, over: string, opacity: number): string {
+  const ch = (hex: string, k: number) => parseInt(hex.slice(1 + k * 2, 3 + k * 2), 16);
+  return '#' + [0, 1, 2].map((k) => Math.round(ch(under, k) * (1 - opacity) + ch(over, k) * opacity).toString(16).padStart(2, '0')).join('').toUpperCase();
+}
+
 function area(a: Rect, b: Rect): number {
   const w = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
   const h = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);

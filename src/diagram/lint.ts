@@ -113,6 +113,8 @@ export function lintDiagram(b: Built): { issues: Issue[]; size: { width: number;
   b.ids.edges.forEach((_, i) => {
     const e = d.edges[i];
     for (const [g, t] of titles) {
+      // (a title drawn over the edges, on a backing, breaks the line as an edge's words do)
+      if ((t.order ?? '') > (box(b.ids.edges[i]).order ?? '')) continue;
       if (pathHits(paths[i], shrink(t, -2))) {
         issues.push({ level: 'warn', code: 'edge-over-title', message: `The edge ${e.from} → ${e.to} runs over the title of group "${g}". Reorder the nodes or groups so the edge doesn't pass the group's top.`, at: e.from });
       }
