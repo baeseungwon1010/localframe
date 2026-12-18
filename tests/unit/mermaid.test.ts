@@ -261,8 +261,8 @@ describe('Mermaid class diagrams', () => {
     expect(nodes.find((n) => n.id === 'Circle')!.note).toBe('+float radius');
     expect(nodes.find((n) => n.id === 'Keeper')!.group).toBe('Zoo');
     expect(spec.edges).toEqual([
-      { from: 'Shape', to: 'Circle', arrow: 'start', label: 'implements', style: 'dashed' },
-      { from: 'Animal', to: 'Duck', arrow: 'start', label: 'extends' },
+      { from: 'Shape', to: 'Circle', arrow: 'start', head: 'hollow', label: 'implements', style: 'dashed' },
+      { from: 'Animal', to: 'Duck', arrow: 'start', head: 'hollow', label: 'extends' },
       { from: 'Order', to: 'LineItem', label: 'has (1 to 1..*)' },
       { from: 'Order', to: 'Receipt', label: 'uses', style: 'dashed' },
       { from: 'Customer', to: 'Order', label: 'places' },
@@ -344,7 +344,7 @@ describe('more of what Mermaid writes', () => {
     const nodes = spec.nodes.map((n) => (typeof n === 'string' ? { id: n, note: undefined } : n));
     expect(nodes.find((n) => n.id === 'Shape')!.note).toBe('«interface»');
     expect(nodes.find((n) => n.id === 'Bag')!.note).toBe('+List<int> ids\n+add(x)');
-    expect(spec.edges).toEqual([{ from: 'Shape', to: 'Odd Name', arrow: 'start', label: 'extends' }]);
+    expect(spec.edges).toEqual([{ from: 'Shape', to: 'Odd Name', arrow: 'start', head: 'hollow', label: 'extends' }]);
   });
 });
 

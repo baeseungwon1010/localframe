@@ -13,7 +13,7 @@ function meaning(spec: unknown) {
   return {
     direction: d.direction,
     nodes: d.nodes.map((n) => [n.text, n.note ?? '', n.shape, n.role, n.group ? group.get(n.group) : '']).sort(),
-    edges: d.edges.map((e) => [text.get(e.from), text.get(e.to), e.label ?? '', e.dashed, e.arrow]).sort(),
+    edges: d.edges.map((e) => [text.get(e.from), text.get(e.to), e.label ?? '', e.dashed, e.arrow, !!e.hollow]).sort(),
   };
 }
 
@@ -61,7 +61,7 @@ describe('an arrowhead at the start', () => {
     const [shape, circle] = ['Shape', 'Circle'].map((id) => b.doc.get(b.ids.nodes.get(id)!)!);
     b.doc.set({ ...shape, y: circle.y });
     b.doc.set({ ...circle, y: shape.y });
-    expect(meaning(specFromBoard(b.doc, top(b))).edges).toEqual([['Circle', 'Shape', '', false, 'end']]);
+    expect(meaning(specFromBoard(b.doc, top(b))).edges).toEqual([['Circle', 'Shape', '', false, 'end', false]]);
   });
 });
 
@@ -90,5 +90,13 @@ describe('a note of several lines', () => {
     const spec = { nodes: [{ id: 'user', text: 'USER', note: 'id (PK)\nemail (UK)\nname' }], edges: [] };
     const b = buildDiagram(spec);
     expect(meaning(specFromBoard(b.doc, top(b))).nodes[0][1]).toBe('id (PK)\nemail (UK)\nname');
+  });
+});
+
+describe('a hollow arrowhead', () => {
+  it('comes back as a hollow head', () => {
+    const spec = { direction: 'down', nodes: ['Shape', 'Circle'], edges: [{ from: 'Shape', to: 'Circle', arrow: 'start', head: 'hollow', label: 'extends' }] };
+    const b = buildDiagram(spec);
+    expect(meaning(specFromBoard(b.doc, top(b)))).toEqual(meaning(spec));
   });
 });

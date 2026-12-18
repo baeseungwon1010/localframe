@@ -148,6 +148,7 @@ export const editorPanels: Record<string, string> = {
   Arrows: '화살표',
   'Arrow at start': '시작점 화살표',
   'Arrow at end': '끝점 화살표',
+  'Hollow arrowheads': '속이 빈 화살촉',
   'Elbow line': '꺾인 선',
 
   // paint editors (paints.tsx, fields.tsx)

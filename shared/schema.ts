@@ -444,6 +444,8 @@ export const SceneNodeSchema = z
     layoutChild: LayoutChildSchema.optional(),
     arrowStart: z.boolean().optional(),
     arrowEnd: z.boolean().optional(),
+    /** How its arrowheads are drawn: filled (the default) or an outline, as UML marks inheritance. */
+    arrowHead: z.enum(['filled', 'hollow']).optional(),
     startBind: BindingSchema.optional(),
     endBind: BindingSchema.optional(),
     /** Connector drawn with right-angle bends; `route` holds the bends in the line's own coordinates. */
@@ -554,7 +556,7 @@ export const SceneNodeSchema = z
     if (!container && n.type !== 'INSTANCE' && n.clipsContent !== undefined) issue('only frames have clipsContent');
     if (!container && n.layout) issue('only frames have auto layout');
     if (!container && n.grids) issue('only frames have layout grids');
-    if (n.type !== 'LINE' && (n.arrowStart !== undefined || n.arrowEnd !== undefined)) issue('only LINE has arrows');
+    if (n.type !== 'LINE' && (n.arrowStart !== undefined || n.arrowEnd !== undefined || n.arrowHead !== undefined)) issue('only LINE has arrows');
     if (n.type !== 'LINE' && (n.startBind || n.endBind)) issue('only LINE has bindings');
     if (n.type !== 'LINE' && (n.elbow !== undefined || n.route)) issue('only LINE has elbows');
     if (n.type !== 'VECTOR' && n.shape) issue('only VECTOR has a shape');

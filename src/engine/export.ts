@@ -420,7 +420,12 @@ class SvgWriter {
         n.elbow ? ELBOW_RADIUS : 0,
       );
       out.push(`<path d="${d.join('')}" fill="none" stroke-linecap="${capOf(n)}" stroke-linejoin="round"${this.paint(p, 'stroke', Math.max(1, len), Math.max(1, n.strokeWeight))} stroke-width="${num(n.strokeWeight)}"${dash}/>`);
-      for (const h of shape.heads) out.push(`<path d="${poly(h)}Z"${this.paint(p, 'fill', Math.max(1, len), Math.max(1, n.strokeWeight))}/>`);
+      for (const h of shape.heads)
+        out.push(
+          shape.hollow
+            ? `<path d="${poly(h)}Z" fill="none" stroke-linejoin="miter"${this.paint(p, 'stroke', Math.max(1, len), Math.max(1, n.strokeWeight))} stroke-width="${num(n.strokeWeight)}"/>`
+            : `<path d="${poly(h)}Z"${this.paint(p, 'fill', Math.max(1, len), Math.max(1, n.strokeWeight))}/>`,
+        );
     }
     return out.join('');
   }

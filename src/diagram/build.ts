@@ -1264,6 +1264,7 @@ export function buildWith(input: unknown, roundSkips: boolean, keepStraight = tr
       strokeDash: e.dashed ? [6, 4] : [],
       arrowStart: e.arrow === 'start' || e.arrow === 'both',
       arrowEnd: e.arrow === 'end' || e.arrow === 'both',
+      ...(e.hollow ? { arrowHead: 'hollow' as const } : {}),
       elbow: true,
       ...(lanes.has(i) ? { elbowAt: lanes.get(i) } : {}),
       startBind: { nodeId: a.id, anchor: sa, ...(atA !== undefined ? { at: atA } : {}) },

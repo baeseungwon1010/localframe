@@ -139,6 +139,7 @@ export function specFromBoard(doc: SceneDoc, ids: string[]): DiagramSpec {
         ...(label ? { label: clip(label.replace(/\s+/g, ' '), 80) } : {}),
         ...(l.strokeDash?.length ? { style: 'dashed' as const } : {}),
         ...(up ? { arrow: 'start' as const } : l.arrowStart && l.arrowEnd ? { arrow: 'both' as const } : !l.arrowStart && !l.arrowEnd ? { arrow: 'none' as const } : {}),
+        ...(l.arrowHead === 'hollow' && (l.arrowStart || l.arrowEnd) ? { head: 'hollow' as const } : {}),
       },
     ];
   });

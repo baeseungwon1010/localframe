@@ -598,7 +598,8 @@ function specFromMermaidClass(lines: string[], title: string | undefined): Diagr
       // (a parent class stands above what extends it: the line runs from it, the arrowhead on it)
       const up = link.word === 'extends' || link.word === 'implements';
       edges.push({
-        ...(up ? { from: to.id, to: from.id, arrow: 'start' as const } : { from: from.id, to: to.id, ...(link.arrow ? { arrow: link.arrow } : {}) }),
+        // (its head drawn hollow, as UML marks a parent)
+        ...(up ? { from: to.id, to: from.id, arrow: 'start' as const, head: 'hollow' as const } : { from: from.id, to: to.id, ...(link.arrow ? { arrow: link.arrow } : {}) }),
         ...(label ? { label } : {}),
         ...(link.dashed ? { style: 'dashed' as const } : {}),
       });

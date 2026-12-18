@@ -17,6 +17,7 @@ import {
   Underline,
   ArrowLeft,
   ArrowRight,
+  Triangle,
   CornerDownRight,
   Minus,
   Component,
@@ -545,6 +546,17 @@ function SelectionProps({ editor, nodes }: { editor: Editor; nodes: SceneNode[] 
               }}
             >
               <ArrowRight {...ICON} />
+            </IconButton>
+            <IconButton
+              label={t('Hollow arrowheads')}
+              pressed={nodes.every((n) => n.arrowHead === 'hollow')}
+              disabled={!nodes.some((n) => n.arrowStart || n.arrowEnd)}
+              onClick={() => {
+                const on = !nodes.every((n) => n.arrowHead === 'hollow');
+                update((n) => ({ ...n, arrowHead: on ? 'hollow' : undefined }));
+              }}
+            >
+              <Triangle {...ICON} />
             </IconButton>
             <IconButton
               label={t('Elbow line')}

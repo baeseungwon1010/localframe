@@ -56,7 +56,8 @@ An AI in a chat (with no tools to run) can still hand over a finished diagram:
   dashed where it isn't identifying.
   A class diagram (`classDiagram`) reads too: each class a box with its stereotype and members, one a
   line, as its note, each relationship a line saying what it is (`extends`, `implements`, `has`, `uses`, or
-  its own label) with how many on each end, and a namespace as a group. A mind map (`mindmap`)
+  its own label) with how many on each end, a parent marked by a hollow arrowhead, and a namespace
+  as a group. A mind map (`mindmap`)
   reads as a tree from left to right: each topic joined by a plain line to the one it's indented under.
 
 - **Back from a board.** In the editor, *Copy as diagram spec* (right-click, or the command
@@ -147,7 +148,8 @@ A string or an object.
 - `"a -> a: retry"`: back to the same box, drawn as a small loop round its corner.
 - `{ "from", "to", "label", "style": "solid" | "dashed", "arrow": "end" | "start" | "both" | "none" }`.
   `"start"` puts the arrowhead at `from`: the boxes are still laid out from `from` to `to` (a
-  parent class above the classes that extend it, say).
+  parent class above the classes that extend it, say). `"head": "hollow"` draws the arrowheads as
+  outlines, as UML marks what a class extends or implements.
 
 ### Groups
 

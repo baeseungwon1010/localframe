@@ -408,10 +408,11 @@ export function tracePolyline(sink: { moveTo(x: number, y: number): void; lineTo
  * A line's stroke (trimmed where arrowheads sit) and its arrowhead triangles, in its own
  * coordinates. Heads point along the first and last segments, so elbows get them right too.
  */
-export function lineShape(n: SceneNode): { points: Point[]; heads: Point[][] } {
+export function lineShape(n: SceneNode): { points: Point[]; heads: Point[][]; hollow: boolean } {
   const pts = linePoints(n).map((p) => ({ ...p }));
   const { length: al, halfWidth: aw } = arrowSize(n.strokeWeight);
   const heads: Point[][] = [];
+  const hollow = n.arrowHead === 'hollow';
   const head = (tip: Point, from: Point, end: 'start' | 'end') => {
     const dx = tip.x - from.x;
     const dy = tip.y - from.y;
@@ -419,9 +420,13 @@ export function lineShape(n: SceneNode): { points: Point[]; heads: Point[][] } {
     if (d === 0) return;
     const ux = dx / d;
     const uy = dy / d;
-    const trim = Math.min(al * 0.8, d / 2);
-    const back = { x: tip.x - ux * al, y: tip.y - uy * al };
-    heads.push([tip, { x: back.x + uy * aw, y: back.y - ux * aw }, { x: back.x - uy * aw, y: back.y + ux * aw }]);
+    // (a hollow head is an outline: drawn back from the tip so its stroked point lands there, and
+    // the line stops at its base, so nothing shows inside it)
+    const inset = hollow ? ((n.strokeWeight / 2) * Math.hypot(al, aw)) / aw : 0;
+    const trim = Math.min(hollow ? al + inset : al * 0.8, d / 2);
+    const point = { x: tip.x - ux * inset, y: tip.y - uy * inset };
+    const back = { x: point.x - ux * al, y: point.y - uy * al };
+    heads.push([point, { x: back.x + uy * aw, y: back.y - ux * aw }, { x: back.x - uy * aw, y: back.y + ux * aw }]);
     const k = end === 'end' ? pts.length - 1 : 0;
     pts[k] = { x: tip.x - ux * trim, y: tip.y - uy * trim };
   };
@@ -429,7 +434,7 @@ export function lineShape(n: SceneNode): { points: Point[]; heads: Point[][] } {
   const tipStart = pts[0];
   if (n.arrowEnd) head(tipEnd, pts[pts.length - 2], 'end');
   if (n.arrowStart) head(tipStart, pts[1], 'start');
-  return { points: pts, heads };
+  return { points: pts, heads, hollow };
 }
 
 function drawLine(ctx: Ctx, n: SceneNode) {
@@ -453,7 +458,16 @@ function drawLine(ctx: Ctx, n: SceneNode) {
       ctx.beginPath();
       head.forEach((q, i) => (i === 0 ? ctx.moveTo(q.x, q.y) : ctx.lineTo(q.x, q.y)));
       ctx.closePath();
-      ctx.fill();
+      if (!shape.hollow) {
+        ctx.fill();
+        continue;
+      }
+      // (an outline, drawn whole on a dashed line too)
+      ctx.save();
+      ctx.setLineDash([]);
+      ctx.lineJoin = 'miter';
+      ctx.stroke();
+      ctx.restore();
     }
   }
   ctx.restore();

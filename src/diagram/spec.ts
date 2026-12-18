@@ -37,6 +37,7 @@ const EdgeSpec = z.union([
       label: z.string().trim().max(80).optional(),
       style: z.enum(['solid', 'dashed']).optional(),
       arrow: z.enum(['end', 'start', 'both', 'none']).optional(),
+      head: z.enum(['filled', 'hollow']).optional(),
     })
     .strict(),
 ]);
@@ -69,7 +70,7 @@ export type Shape = (typeof SHAPES)[number];
 export type Role = (typeof ROLES)[number];
 
 export type SpecNode = { id: string; text: string; note?: string; shape: Shape; role: Role; group?: string };
-export type SpecEdge = { from: string; to: string; label?: string; dashed: boolean; arrow: 'end' | 'start' | 'both' | 'none' };
+export type SpecEdge = { from: string; to: string; label?: string; dashed: boolean; arrow: 'end' | 'start' | 'both' | 'none'; hollow?: boolean };
 export type SpecGroup = { id: string; title?: string; role: Role; in?: string };
 export type Diagram = {
   title?: string;
@@ -90,7 +91,7 @@ const EDGE = /^(.+?)\s*(<->|<--|<-|-->|->|--)\s*(.+?)(?:\s*:\s*(.*))?$/;
 const KEYS: Record<string, { keys: string[]; like: Record<string, string> }> = {
   spec: { keys: ['title', 'subtitle', 'direction', 'nodes', 'edges', 'groups'], like: { name: 'title', layout: 'direction', rankdir: 'direction', links: 'edges', connections: 'edges', boxes: 'nodes', clusters: 'groups', subgraphs: 'groups' } },
   node: { keys: ['id', 'text', 'note', 'shape', 'role', 'group'], like: { label: 'text', name: 'text', title: 'text', description: 'note', subtitle: 'note', type: 'shape', kind: 'shape', color: 'role', style: 'role', parent: 'group', cluster: 'group' } },
-  edge: { keys: ['from', 'to', 'label', 'style', 'arrow'], like: { source: 'from', target: 'to', text: 'label', name: 'label', dashed: 'style', type: 'style' } },
+  edge: { keys: ['from', 'to', 'label', 'style', 'arrow', 'head'], like: { source: 'from', target: 'to', text: 'label', name: 'label', dashed: 'style', type: 'style' } },
   group: { keys: ['id', 'title', 'nodes', 'role', 'in'], like: { text: 'title', label: 'title', name: 'title', children: 'nodes', members: 'nodes', parent: 'in', color: 'role' } },
 };
 
@@ -205,7 +206,7 @@ export function readSpec(input: unknown): Diagram {
       const [, from, op, to, label] = m;
       e = { from, to, ...(label ? { label } : {}), dashed: op === '-->' || op === '<--', arrow: op === '<->' ? 'both' : op === '--' ? 'none' : op.startsWith('<-') ? 'start' : 'end' };
     } else {
-      e = { from: raw.from, to: raw.to, ...(raw.label ? { label: raw.label } : {}), dashed: raw.style === 'dashed', arrow: raw.arrow ?? 'end' };
+      e = { from: raw.from, to: raw.to, ...(raw.label ? { label: raw.label } : {}), dashed: raw.style === 'dashed', arrow: raw.arrow ?? 'end', ...(raw.head === 'hollow' ? { hollow: true } : {}) };
     }
     for (const end of [e.from, e.to]) if (!byId.has(end)) problems.push(`edges: no node "${end}"`);
     edges.push(e);
