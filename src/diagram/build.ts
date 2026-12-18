@@ -236,7 +236,7 @@ function layers(d: Diagram, strictBands = false): { layer: Map<string, number>; 
 }
 
 /** The order of boxes in each layer: fewer crossings (barycentres), and a group's boxes kept together. */
-function orderLayers(d: Diagram, layer: Map<string, number>, standIns: boolean): { rows: string[][]; layers: Map<string, number>; chain: [string, string][] } {
+function orderLayers(d: Diagram, layer: Map<string, number>, standIns: boolean, transpose = false): { rows: string[][]; layers: Map<string, number>; chain: [string, string][] } {
   const count = Math.max(...layer.values()) + 1;
   const rows: string[][] = Array.from({ length: count }, () => []);
   for (const n of d.nodes) rows[layer.get(n.id)!].push(n.id);
@@ -297,6 +297,43 @@ function orderLayers(d: Diagram, layer: Map<string, number>, standIns: boolean):
       place(rows[r], pos, down ? -1 : 1);
     }
   }
+  // then (asked for) neighbours in a layer (in one group, or two stand-ins) swap where that leaves
+  // fewer edges crossing between it and the layers either side: what the averages can't see
+  if (transpose) {
+    const idx = new Map<string, number>();
+    const index = (row: string[]) => row.forEach((id, i) => idx.set(id, i));
+    rows.forEach(index);
+    // (the links between each layer and the next, upper end first)
+    const spans = rows.map((_, r) =>
+      links.flatMap(([a, b]) => {
+        const [la, lb] = [layer2.get(a)!, layer2.get(b)!];
+        if (Math.min(la, lb) !== r || Math.abs(la - lb) !== 1) return [];
+        return [la === r ? ([a, b] as const) : ([b, a] as const)];
+      }),
+    );
+    const between = (r: number) => {
+      const ls = spans[r].map(([a, b]) => [idx.get(a)!, idx.get(b)!]);
+      let n = 0;
+      for (let i = 0; i < ls.length; i++) for (let j = i + 1; j < ls.length; j++) if ((ls[i][0] - ls[j][0]) * (ls[i][1] - ls[j][1]) < 0) n++;
+      return n;
+    };
+    const near = (r: number) => (r > 0 ? between(r - 1) : 0) + (r + 1 < rows.length ? between(r) : 0);
+    const same = (a: string, b: string) => pathOf(a).join('/') === pathOf(b).join('/');
+    for (let pass = 0, better = true; better && pass < 4; pass++) {
+      better = false;
+      rows.forEach((row, r) => {
+        let now = near(r);
+        for (let i = 0; i + 1 < row.length; i++) {
+          if (!same(row[i], row[i + 1])) continue;
+          [row[i], row[i + 1]] = [row[i + 1], row[i]];
+          idx.set(row[i], i).set(row[i + 1], i + 1);
+          const after = near(r);
+          if (after < now) (now = after), (better = true);
+          else [row[i], row[i + 1]] = [row[i + 1], row[i]], idx.set(row[i], i).set(row[i + 1], i + 1);
+        }
+      });
+    }
+  }
   // two boxes joined in one step sit side by side: the later one moves next to the earlier (in
   // the same group, or neither in one), so the edge between them is short and straight
   for (const e of d.edges) {
@@ -327,15 +364,21 @@ export function buildDiagram(input: unknown): Built {
   // (frames that clash however the boxes are pushed: the groups as lanes instead, loose boxes too)
   const clash = (b: Built) => lintDiagram(b).issues.some((i) => i.code === 'group-overlap' || i.code === 'box-in-group');
   if (clash(first.built)) ways.push(buildWith(input, true, true, true));
-  if (ways.length === 1) return first.built;
   const score = (b: Built) =>
     // (an edge along a frame's side reads about as badly as a crossing or two, not as a box cut through)
     lintDiagram(b).issues.reduce((sum, i) => sum + (i.code === 'crossings' ? Number(i.message.split(' ')[0]) : i.code === 'edge-along-frame' ? 2 : i.level === 'warn' ? 100 : 0), 0);
   const scored = ways.map((w) => ({ built: w.built, score: score(w.built) }));
-  return scored.reduce((best, w) => (w.score < best.score ? w : best)).built;
+  let best = scored.reduce((b, w) => (w.score < b.score ? w : b));
+  // (edges still crossing: the boxes in each layer swapped about too, which sometimes undoes them)
+  if (best.score > 0) {
+    const swapped = buildWith(input, true, true, false, true).built;
+    const s = score(swapped);
+    if (s < best.score) best = { built: swapped, score: s };
+  }
+  return best.built;
 }
 
-export function buildWith(input: unknown, roundSkips: boolean, keepStraight = true, anyLanes = false): { built: Built; skips: boolean; straightened: boolean } {
+export function buildWith(input: unknown, roundSkips: boolean, keepStraight = true, anyLanes = false, transpose = false): { built: Built; skips: boolean; straightened: boolean } {
   let straightened = false;
   const d = readSpec(input);
   const doc = new SceneDoc();
@@ -359,7 +402,7 @@ export function buildWith(input: unknown, roundSkips: boolean, keepStraight = tr
 
   const { layer, back } = layers(d, anyLanes);
   // the layers with their stand-ins (places kept for edges passing through), and without
-  const ordered = orderLayers(d, layer, roundSkips);
+  const ordered = orderLayers(d, layer, roundSkips, transpose);
   const placing = ordered.rows;
   const rows = placing.map((row) => row.filter((id) => !isStandIn(id)));
   const skips = d.edges.some((e) => Math.abs(layer.get(e.from)! - layer.get(e.to)!) > 1);

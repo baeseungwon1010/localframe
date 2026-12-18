@@ -851,3 +851,10 @@ describe('plain lines', () => {
     expect(new Set(boxes.map((r) => Math.round(r.y))).size).toBeGreaterThan(1);
   });
 });
+
+describe('boxes in a layer swapped about', () => {
+  it('are tried where edges still cross, and kept where fewer do', () => {
+    const b = buildDiagram(JSON.parse(readFileSync(join(__dirname, '../fixtures/fuzz-transpose.json'), 'utf8')));
+    expect(lintDiagram(b).issues.filter((i) => i.code === 'crossings')).toEqual([]);
+  });
+});
