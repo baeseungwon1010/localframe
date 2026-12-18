@@ -397,6 +397,8 @@ function buildWith(input: unknown, roundSkips: boolean): { built: Built; skips: 
     along += thick + gaps[r];
   });
 
+  // (each box in a chain, and the box before it: kept straight again after frames push boxes about)
+  const chainPrev = new Map<string, string>();
   // then each box moves toward the middle of what it's joined to in the layers beside it, in order
   // and with its gaps kept, so a chain runs straight and a box sits under what it comes from
   {
@@ -460,15 +462,23 @@ function buildWith(input: unknown, roundSkips: boolean): { built: Built; skips: 
     // keeps to the box before it, so the chain runs straight
     // (boxes only: an edge passing on through a stand-in doesn't break a chain)
     const real = (ids: string[]) => ids.filter((o) => !isStandIn(o));
+    const shapeOf = new Map(d.nodes.map((n) => [n.id, n.shape]));
     const chained = (id: string) => {
       if (isStandIn(id)) return false;
       const prev = real(neighbours(id, [-1]));
-      return prev.length === 1 && real(neighbours(prev[0], [1])).length === 1;
+      if (prev.length !== 1) return false;
+      const next = real(neighbours(prev[0], [1]));
+      if (next.length === 1) return true;
+      // (of a decision's three answers, the one in the middle goes straight on: it's under it)
+      if (shapeOf.get(prev[0]) !== 'diamond' || next.length !== 3) return false;
+      const row = placing[lay.get(id)!];
+      return [...next].sort((a, b) => row.indexOf(a) - row.indexOf(b))[1] === id;
     };
     for (const row of placing) {
       settle(row, [-1, 1]);
       if (row.some(chained)) settleChain(row);
     }
+    for (const row of placing) for (const id of row) if (chained(id)) chainPrev.set(id, real(neighbours(id, [-1]))[0]);
     function settleChain(row: string[]) {
       // the chained boxes want exactly the box before them; the rest stay where they are
       const keep = new Map(row.map((id) => [id, start(pos(id))]));
@@ -546,6 +556,40 @@ function buildWith(input: unknown, roundSkips: boolean): { built: Built; skips: 
       }
     }
     if (!moved) break;
+  }
+  // pushing frames clear moves rows by different amounts, which can knock a chain off its line: a
+  // chained box goes back under the box before it where that puts nothing in the way
+  {
+    const start = (p: Placed) => (across ? p.y : p.x);
+    const size = (p: Placed) => (across ? p.height : p.width);
+    const clash = () => {
+      const frames = groupRects(d, placed);
+      for (const { id: g, rect: r } of frames)
+        for (const p of placed.values())
+          if (!isStandIn(p.id) && !pathOf(p.id).includes(g) && p.x < r.x + r.width && r.x < p.x + p.width && p.y < r.y + r.height && r.y < p.y + p.height) return true;
+      for (let i = 0; i < frames.length; i++)
+        for (let j = i + 1; j < frames.length; j++) {
+          const [a, b] = [frames[i], frames[j]];
+          if (groupPath(d, a.id).includes(b.id) || groupPath(d, b.id).includes(a.id)) continue;
+          if (a.rect.x < b.rect.x + b.rect.width && b.rect.x < a.rect.x + a.rect.width && a.rect.y < b.rect.y + b.rect.height && b.rect.y < a.rect.y + a.rect.height) return true;
+        }
+      return false;
+    };
+    const before = clash();
+    for (const row of placing)
+      row.forEach((id, i) => {
+        const prevId = chainPrev.get(id);
+        if (!prevId) return;
+        const [p, prev] = [placed.get(id)!, placed.get(prevId)!];
+        const want = Math.round(start(prev) + size(prev) / 2 - size(p) / 2);
+        if (Math.abs(want - start(p)) < 1) return;
+        // (room beside it in its step)
+        const lo = i > 0 ? start(placed.get(row[i - 1])!) + size(placed.get(row[i - 1])!) + ROW_GAP : -Infinity;
+        const hi = i + 1 < row.length ? start(placed.get(row[i + 1])!) - ROW_GAP : Infinity;
+        if (want < lo || want + size(p) > hi) return;
+        placed.set(id, across ? { ...p, y: want } : { ...p, x: want });
+        if (!before && clash()) placed.set(id, p);
+      });
   }
 
   // the stand-ins have kept their places; they go now

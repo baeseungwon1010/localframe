@@ -500,3 +500,16 @@ describe('a loop between two groups', () => {
     expect(lintDiagram(buildDiagram(spec)).issues.map((i) => i.code)).not.toContain('edge-along-frame');
   });
 });
+
+describe("a decision's middle answer", () => {
+  it('runs straight down to its box, and on from it, past the frames pushed clear', () => {
+    const spec = JSON.parse(readFileSync(join(import.meta.dirname, '../fixtures/diagrams/d-payment.json'), 'utf8'));
+    const b = buildDiagram(spec);
+    const mid = (id: string) => {
+      const n = b.doc.get(b.ids.nodes.get(id)!)!;
+      return n.x + n.width / 2;
+    };
+    expect(Math.abs(mid('ledger') - mid('result'))).toBeLessThan(1);
+    expect(Math.abs(mid('receipt') - mid('ledger'))).toBeLessThan(1);
+  });
+});
