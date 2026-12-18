@@ -226,6 +226,9 @@ function layers(d: Diagram, strictBands = false): { layer: Map<string, number>; 
       }
     }
   }
+  // (a layer nothing ended up in, between groups that follow one another say, goes)
+  const used = [...new Set(layer.values())].sort((a, b) => a - b);
+  for (const [id, l] of layer) layer.set(id, used.indexOf(l));
   return { layer, back };
 }
 
@@ -419,7 +422,8 @@ export function buildWith(input: unknown, roundSkips: boolean, keepStraight = tr
       return pa.length + pb.length - 2 * c;
     };
     const [here, next] = [rows[r] ?? [], rows[r + 1] ?? []];
-    const most = Math.max(0, ...here.map((a) => Math.min(...next.map((b) => boundaries(a, b)))), ...next.map((b) => Math.min(...here.map((a) => boundaries(a, b)))));
+    const fewest = (xs: number[]) => (xs.length ? Math.min(...xs) : 0);
+    const most = Math.max(0, ...here.map((a) => fewest(next.map((b) => boundaries(a, b)))), ...next.map((b) => fewest(here.map((a) => boundaries(a, b)))));
     const depth = Math.max(1, Math.ceil(most / 2));
     const frames = groupsIn(rows[r]) !== groupsIn(rows[r + 1]) || groupsIn(rows[r]) !== '' ? (GROUP_PAD * 2 + (across ? 0 : GROUP_TITLE)) * depth : 0;
     const sameGroup = groupsIn(rows[r]) === groupsIn(rows[r + 1]) && groupsIn(rows[r]) !== '' && !groupsIn(rows[r]).includes('|');
@@ -434,7 +438,8 @@ export function buildWith(input: unknown, roundSkips: boolean, keepStraight = tr
   for (const row of placing) for (const id of row) if (isStandIn(id)) made.set(id, { width: across ? 0 : STAND_IN, height: across ? STAND_IN : 0, type: 'RECTANGLE' } as SceneNode);
   placing.forEach((row, r) => {
     const size = (id: string) => (across ? made.get(id)!.height : made.get(id)!.width);
-    const thick = Math.max(...row.map((id) => (across ? made.get(id)!.width : made.get(id)!.height)));
+    // (a layer left empty, between groups that follow one another, takes no room)
+    const thick = Math.max(0, ...row.map((id) => (across ? made.get(id)!.width : made.get(id)!.height)));
     const spans: number[] = [];
     let acrossAt = 0;
     row.forEach((id, i) => {

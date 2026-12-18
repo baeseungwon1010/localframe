@@ -794,3 +794,15 @@ describe('a speech bubble tied to one box', () => {
     expect(say.shape?.tail?.side).toBe(side);
   });
 });
+
+describe('groups that follow one another leaving a layer empty', () => {
+  it('draw every variant with real positions, not NaN', async () => {
+    const { buildWith } = await import('../../src/diagram/build.ts');
+    const spec = JSON.parse(readFileSync(join(__dirname, '../fixtures/fuzz-empty-layer.json'), 'utf8'));
+    const variants: [boolean, boolean, boolean][] = [[false, true, false], [true, true, false], [true, false, false], [true, true, true]];
+    for (const [round, straight, lanes] of variants) {
+      const { built } = buildWith(spec, round, straight, lanes);
+      for (const n of built.doc.all()) expect([n.x, n.y, n.width, n.height].every(Number.isFinite)).toBe(true);
+    }
+  });
+});
