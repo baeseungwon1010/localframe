@@ -1464,7 +1464,7 @@ export function buildWith(input: unknown, roundSkips: boolean, keepStraight = tr
     };
     const CLOSE = 8;
     const GAP = 16;
-    const near = (r: Run, o: Run) => r.upright === o.upright && Math.abs(r.at - o.at) < CLOSE && Math.min(r.hi, o.hi) - Math.max(r.lo, o.lo) >= 24;
+    const near = (r: Run, o: Run) => r.upright === o.upright && Math.abs(r.at - o.at) < CLOSE && Math.min(r.hi, o.hi) - Math.max(r.lo, o.lo) >= 16;
     for (let pass = 0; pass < 3; pass++) {
       const all = d.edges.flatMap((_, i) => runsOf(i));
       let changed = false;

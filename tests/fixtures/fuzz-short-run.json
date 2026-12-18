@@ -1,0 +1,85 @@
+{
+ "direction": "down",
+ "nodes": [
+  {
+   "id": "n0",
+   "text": "Step 0"
+  },
+  {
+   "id": "n1",
+   "text": "Step 1"
+  },
+  {
+   "id": "n2",
+   "text": "Step 2"
+  },
+  {
+   "id": "n3",
+   "text": "Step 3"
+  },
+  {
+   "id": "n4",
+   "text": "Step 4",
+   "shape": "diamond"
+  },
+  {
+   "id": "n5",
+   "text": "Step 5"
+  },
+  {
+   "id": "n6",
+   "text": "Step 6"
+  },
+  {
+   "id": "n7",
+   "text": "Step 7"
+  },
+  {
+   "id": "n8",
+   "text": "Step 8"
+  },
+  {
+   "id": "n9",
+   "text": "Step 9"
+  },
+  {
+   "id": "n10",
+   "text": "Step 10"
+  },
+  {
+   "id": "n11",
+   "text": "Step 11",
+   "shape": "diamond"
+  },
+  {
+   "id": "n12",
+   "text": "Step 12",
+   "shape": "diamond"
+  },
+  {
+   "id": "n13",
+   "text": "Step 13",
+   "shape": "diamond"
+  }
+ ],
+ "edges": [
+  "n0 -> n1: sends data",
+  "n1 -> n2",
+  "n0 -> n3",
+  "n0 -> n4",
+  "n2 -> n5",
+  "n1 -> n6",
+  "n4 -> n7: no",
+  "n5 -> n8",
+  "n0 -> n9",
+  "n9 -> n10",
+  "n10 -> n11",
+  "n4 -> n12: retry later",
+  "n8 -> n13",
+  "n7 -> n5",
+  "n8 --> n3",
+  "n8 -> n11",
+  "n4 --> n9"
+ ],
+ "groups": []
+}

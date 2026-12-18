@@ -748,3 +748,10 @@ describe('an edge with words going straight across, beside one turning off from 
     expect(lintDiagram(b).issues.filter((i) => i.code === 'edge-over-words')).toEqual([]);
   });
 });
+
+describe('two edges sharing a short stretch', () => {
+  it('are set apart even where they share only 16px', () => {
+    const b = buildDiagram(JSON.parse(readFileSync(join(__dirname, '../fixtures/fuzz-short-run.json'), 'utf8')));
+    expect(lintDiagram(b).issues.filter((i) => i.code === 'shared-run')).toEqual([]);
+  });
+});
