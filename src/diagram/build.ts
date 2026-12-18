@@ -2,6 +2,7 @@ import { generateNKeysBetween } from 'fractional-indexing';
 import { type ANCHORS, EXPORT_FORMAT, EXPORT_VERSION, type ExportedFile, type SceneNode, type TextRun, type TextStyle } from '../../shared/schema.ts';
 import { settleLine } from '../engine/connectors.ts';
 import { CONNECTOR_COLOR, DIAGRAM_COLORS, DIAGRAM_TEXT } from '../engine/diagramColors.ts';
+import { ROLE_COLORS } from './roles.ts';
 import { SceneDoc } from '../engine/doc.ts';
 import { lineFromEnds, linePoints } from '../engine/geometry.ts';
 import { heightForLabel, labelNode } from '../engine/labels.ts';
@@ -9,7 +10,7 @@ import { type Point, type Rect, apply, invert } from '../engine/math.ts';
 import { createNode, solid } from '../engine/nodes.ts';
 import { layoutText } from '../engine/text.ts';
 import { shapeVector } from '../engine/vector.ts';
-import { type Diagram, type Role, type SpecNode, readSpec } from './spec.ts';
+import { type Diagram, type SpecNode, readSpec } from './spec.ts';
 
 /**
  * Turns a diagram spec into a localframe file: boxes sized to their words, laid out in layers
@@ -43,17 +44,6 @@ const GROUP_TITLE = 34; // room above a group's boxes for its title
 const MARGIN = 48;
 
 const color = (id: string) => DIAGRAM_COLORS.find((c) => c.id === id)!;
-/** Colours mean something: plain boxes are white, and a role colours a box only when it says something. */
-const ROLE_COLORS: Record<Role, { fill: string; stroke: string }> = {
-  default: { fill: '#FFFFFF', stroke: '#9D9D98' },
-  primary: color('blue'),
-  ok: color('green'),
-  warning: color('yellow'),
-  danger: color('red'),
-  muted: color('grey'),
-  external: color('violet'),
-};
-
 /** How much of a shape's width its words may use (the middle of a diamond is narrow). */
 const WIDTH_USE: Partial<Record<SpecNode['shape'], number>> = { diamond: 0.55, ellipse: 0.72, chevron: 0.7, parallelogram: 0.7 };
 
@@ -690,7 +680,7 @@ export function buildDiagram(input: unknown): Built {
       }
       // nowhere clear: it goes over the edges instead, on the frame's colour, as edge words do
       const paint = frame.fills[0];
-      const fill = paint && paint.type === 'SOLID' ? mix(BACKGROUND, paint.color, paint.opacity) : BACKGROUND;
+      const fill = paint && 'color' in paint ? mix(BACKGROUND, paint.color, paint.opacity) : BACKGROUND;
       const chip: SceneNode = { ...createNode(doc, 'RECTANGLE', null, { x: t.x - 6, y: t.y - 3, width: t.width + 12, height: t.height + 6 }), name: 'Title backing', fills: [solid(fill)], strokes: [], radii: [4, 4, 4, 4] };
       doc.set(chip);
       lifted.push(chip.id, t.id);
@@ -850,13 +840,13 @@ function groupRects(d: Diagram, placed: Map<string, Placed>) {
   });
 }
 
-/** How much of a rectangle another covers. */
 /** One colour seen through another laid over it at an opacity (#rrggbb). */
 function mix(under: string, over: string, opacity: number): string {
   const ch = (hex: string, k: number) => parseInt(hex.slice(1 + k * 2, 3 + k * 2), 16);
   return '#' + [0, 1, 2].map((k) => Math.round(ch(under, k) * (1 - opacity) + ch(over, k) * opacity).toString(16).padStart(2, '0')).join('').toUpperCase();
 }
 
+/** How much of a rectangle another covers. */
 function area(a: Rect, b: Rect): number {
   const w = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
   const h = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
