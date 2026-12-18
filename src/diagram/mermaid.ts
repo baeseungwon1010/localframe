@@ -472,7 +472,8 @@ function specFromMermaidER(lines: string[], title: string | undefined): DiagramS
     direction,
     nodes: [...nodes.values()].map((n) => {
       const role = styles.role(n.id);
-      const note = n.attrs.length ? clip(n.attrs.join(', '), 300) : '';
+      // (one attribute a line, as a table reads)
+      const note = n.attrs.length ? clip(n.attrs.join('\n'), 300) : '';
       return { id: clip(n.id, 80), ...(n.text && n.text !== n.id ? { text: n.text } : {}), ...(note ? { note } : {}), ...(role ? { role } : {}) };
     }),
     edges,
@@ -622,8 +623,8 @@ function specFromMermaidClass(lines: string[], title: string | undefined): Diagr
     direction,
     nodes: [...nodes.values()].map((n) => {
       const role = styles.role(n.id);
-      const parts = [[...(n.kind ? [`«${n.kind}»`] : []), ...(n.members.length ? [n.members.join(', ')] : [])].join(' '), ...(n.note ? [n.note] : [])].filter(Boolean);
-      const note = clip(parts.join('; '), 300);
+      // (its stereotype, then a member a line, then its note)
+      const note = clip([...(n.kind ? [`«${n.kind}»`] : []), ...n.members, ...(n.note ? [n.note] : [])].join('\n'), 300);
       return { id: clip(n.id, 80), ...(n.text && n.text !== n.id ? { text: n.text } : {}), ...(note ? { note } : {}), ...(role ? { role } : {}), ...(n.group ? { group: n.group } : {}) };
     }),
     edges,

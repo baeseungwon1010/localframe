@@ -231,7 +231,7 @@ describe('Mermaid ER diagrams', () => {
     const spec = specFromMermaid(src);
     const nodes = spec.nodes.map((n) => (typeof n === 'string' ? { id: n, note: undefined } : n));
     expect(nodes.map((n) => n.id)).toEqual(['CUSTOMER', 'ORDER', 'COUPON']);
-    expect(nodes.find((n) => n.id === 'ORDER')!.note).toBe('id (PK), customer_id (FK), placed_at');
+    expect(nodes.find((n) => n.id === 'ORDER')!.note).toBe('id (PK)\ncustomer_id (FK)\nplaced_at');
     expect(spec.edges![0]).toMatchObject({ from: 'CUSTOMER', to: 'ORDER', label: 'places (1 to 0..*)', arrow: 'none' });
     expect(spec.edges![1]).toMatchObject({ label: 'uses (0..* to 0..*)', style: 'dashed' });
     expect(() => buildDiagram(spec)).not.toThrow();
@@ -257,7 +257,7 @@ describe('Mermaid class diagrams', () => {
     expect(isMermaid(src)).toBe(true);
     const spec = specFromMermaid(src);
     const nodes = spec.nodes.map((n) => (typeof n === 'string' ? { id: n, note: undefined, group: undefined } : n));
-    expect(nodes.find((n) => n.id === 'Shape')!.note).toBe('«interface» +area() float');
+    expect(nodes.find((n) => n.id === 'Shape')!.note).toBe('«interface»\n+area() float');
     expect(nodes.find((n) => n.id === 'Circle')!.note).toBe('+float radius');
     expect(nodes.find((n) => n.id === 'Keeper')!.group).toBe('Zoo');
     expect(spec.edges).toEqual([
@@ -343,7 +343,7 @@ describe('more of what Mermaid writes', () => {
     const spec = specFromMermaid('classDiagram\n  class Shape{ <<interface>> }\n  class Bag { +List~int~ ids; +add(x) }\n  Shape <|-- `Odd Name`');
     const nodes = spec.nodes.map((n) => (typeof n === 'string' ? { id: n, note: undefined } : n));
     expect(nodes.find((n) => n.id === 'Shape')!.note).toBe('«interface»');
-    expect(nodes.find((n) => n.id === 'Bag')!.note).toBe('+List<int> ids, +add(x)');
+    expect(nodes.find((n) => n.id === 'Bag')!.note).toBe('+List<int> ids\n+add(x)');
     expect(spec.edges).toEqual([{ from: 'Shape', to: 'Odd Name', arrow: 'start', label: 'extends' }]);
   });
 });
