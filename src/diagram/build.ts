@@ -504,12 +504,29 @@ export function buildDiagram(input: unknown): Built {
       if (across) return side === 'top' ? n.y : side === 'bottom' ? n.y + n.height : n.y + n.height / 2;
       return side === 'left' ? n.x : side === 'right' ? n.x + n.width : n.x + n.width / 2;
     };
+    const flowAt = (id: string) => {
+      const n = doc.get(nodeIds.get(id)!)!;
+      return across ? n.x + n.width / 2 : n.y + n.height / 2;
+    };
     for (const list of ends.values()) {
       // a side where only plain starts meet keeps its shared trunk, unless two of them carry words
       // (on a shared trunk, one's words would sit on the other's line)
       const worded = list.filter((x) => d.edges[Number(x.key.split(':')[0])].label).length;
       if (list.length < 2 || (!list.some((x) => x.head) && worded < 2)) continue;
-      list.sort((p, q) => from(p.other, p.otherSide) - from(q.other, q.otherSide));
+      const [node, side] = [...ends.entries()].find(([, l]) => l === list)![0].split(':');
+      const alongFlow = across ? side === 'top' || side === 'bottom' : side === 'left' || side === 'right';
+      if (!alongFlow) list.sort((p, q) => from(p.other, p.otherSide) - from(q.other, q.otherSide));
+      else {
+        // a side that runs with the flow: ends from before come in nearest the start, in order;
+        // ends from further on come round its outside, so the furthest takes the outermost lane
+        // and must arrive furthest from where they come from, or it crosses the nearer ones
+        const here = flowAt(node);
+        const key = (x: (typeof list)[number]) => {
+          const at = flowAt(x.other);
+          return at <= here ? at - 1e6 : -at;
+        };
+        list.sort((p, q) => key(p) - key(q));
+      }
       list.forEach((x, k) => spread.set(x.key, Math.round(((k + 1) / (list.length + 1)) * 1000) / 1000));
     }
     // an edge between two boxes side by side runs straight across: an end moved along its side
