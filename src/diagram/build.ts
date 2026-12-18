@@ -976,7 +976,9 @@ function buildWith(input: unknown, roundSkips: boolean): { built: Built; skips: 
       let changed = false;
       for (const r of all) {
         if (!r.inner) continue;
-        const o = all.find((x) => x.edge !== r.edge && d.edges[x.edge].from !== d.edges[r.edge].from && near(r, x));
+        // (a trunk is shared only by edges drawn alike: a dashed one on a solid one disappears)
+        const trunk = (x: Run) => d.edges[x.edge].from === d.edges[r.edge].from && d.edges[x.edge].dashed === d.edges[r.edge].dashed;
+        const o = all.find((x) => x.edge !== r.edge && !trunk(x) && near(r, x));
         // the longer of the two moves (or the only one that can)
         if (!o || (o.inner && (r.hi - r.lo < o.hi - o.lo || (r.hi - r.lo === o.hi - o.lo && r.edge < o.edge)))) continue;
         const e = d.edges[r.edge];
