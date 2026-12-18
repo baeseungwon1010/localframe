@@ -18,6 +18,8 @@ export function isMermaid(text: string): boolean {
 /** The spec a Mermaid flowchart says. Throws an Error naming the line it can't read. */
 export function specFromMermaid(text: string): DiagramSpec {
   const lines = meaningfulLines(text);
+  // front matter's title, if there is one, is the diagram's
+  const title = /^\s*---\n[\s\S]*?^title:\s*["']?(.+?)["']?\s*$[\s\S]*?\n---\n/m.exec(text.replace(/\r/g, ''))?.[1];
   const head = HEADER.exec(lines[0] ?? '');
   if (!head) throw new Error('Not a Mermaid flowchart: it should start with "flowchart TD" or "flowchart LR".');
   const dir = (head[1] ?? 'TD').toUpperCase();
@@ -60,6 +62,7 @@ export function specFromMermaid(text: string): DiagramSpec {
   // a subgraph's members are only the nodes first met inside it; empty subgraphs are dropped
   const used = new Set([...nodes.values()].map((n) => n.group).filter(Boolean));
   return {
+    ...(title ? { title: clip(title, 120) } : {}),
     direction: dir === 'LR' || dir === 'RL' ? 'right' : 'down',
     nodes: [...nodes.values()].map((n) => ({ id: clip(n.id, 80), ...(n.text && n.text !== n.id ? { text: n.text } : {}), ...(n.shape ? { shape: n.shape } : {}), ...(n.group ? { group: n.group } : {}) })),
     edges,

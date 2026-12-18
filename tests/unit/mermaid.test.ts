@@ -61,6 +61,11 @@ describe('Mermaid flowcharts', () => {
     expect(lintDiagram(b).issues.filter((i) => i.level === 'error')).toEqual([]);
   });
 
+  it('take the title from front matter', () => {
+    expect(specFromMermaid('---\ntitle: "Deploy flow"\n---\nflowchart LR\n a --> b').title).toBe('Deploy flow');
+    expect(specFromMermaid('flowchart LR\n a --> b').title).toBeUndefined();
+  });
+
   it('name the line they cannot read', () => {
     expect(() => specFromMermaid('flowchart TD\n  A --> ')).toThrow(/A -->/);
     expect(() => specFromMermaid('pie\n "a": 1')).toThrow(/Mermaid flowchart/);
